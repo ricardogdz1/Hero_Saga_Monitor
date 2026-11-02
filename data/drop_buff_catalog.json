@@ -66,6 +66,29 @@
           "nome": "Poção do Doador",
           "bonus_pct": 35,
           "icon_file": "Poção do Doador.png"
+        },
+        {
+          "id": "chiclete_comemorativo",
+          "nome": "Chiclete Comemorativo",
+          "bonus_pct": 20,
+          "icon_file": "Chiclete Comemorativo.png"
+        },
+        {
+          "id": "sorte_heroi",
+          "nome": "Sorte do Herói",
+          "bonus_pct": 0,
+          "final_drop_pct": 5,
+          "icon_file": "Sorte do Herói.png"
+        },
+        {
+          "id": "pocao_dimensional",
+          "nome": "Poção Dimensional",
+          "bonus_pct": 35,
+          "icon_file": "Poção Dimensional.png",
+          "only_maps": [
+            "singularidade"
+          ],
+          "only_maps_label": "Singularidade"
         }
       ]
     },

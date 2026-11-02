@@ -3372,6 +3372,167 @@
           ]
         }
       ]
+    },
+    {
+      "id": "singularidade",
+      "nome": "Singularidade",
+      "secoes": [
+        {
+          "titulo": "Drops dos Biomas",
+          "itens": [
+            {
+              "secao": "Drops dos Biomas",
+              "nome": "Garrafa de Pontos",
+              "chance_pct": 0.00035
+            },
+            {
+              "secao": "Drops dos Biomas",
+              "nome": "Omnidium",
+              "chance_pct": 0.00035
+            },
+            {
+              "secao": "Drops dos Biomas",
+              "nome": "Álbum Mágico de Cartas MvP [Instância]",
+              "chance_pct": 5e-05
+            },
+            {
+              "secao": "Drops dos Biomas",
+              "nome": "Libra of Judgement",
+              "chance_pct": 2e-05
+            },
+            {
+              "secao": "Drops dos Biomas",
+              "nome": "Eyes of Judgement",
+              "chance_pct": 2e-05
+            }
+          ]
+        },
+        {
+          "titulo": "Singularidade Temporal — Recompensas",
+          "itens": [
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Bolinho Saltitante",
+              "extra": {
+                "Quantidade": "24x"
+              },
+              "chance_pct": 100.0
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Bênção do Ferreiro",
+              "extra": {
+                "Quantidade": "50x"
+              },
+              "chance_pct": 25.0
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Fruto de Yggdrasil",
+              "extra": {
+                "Quantidade": "150x"
+              },
+              "chance_pct": 25.0
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Semente de Yggdrasil",
+              "extra": {
+                "Quantidade": "150x"
+              },
+              "chance_pct": 50.0
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Reset de Instância",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.5
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Contrato do Herói",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.2
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "[Topo] Esfera Onírica",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.2
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "[Meio] Esfera Onírica",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.2
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "[Baixo] Esfera Onírica",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.2
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "[Capa] Esfera Onírica",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.2
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Omnidium",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.0009
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Átomo Estável",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.0009
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Álbum Mágico de Cartas MvP [Instância]",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.0009
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Libra of Judgement",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.0001
+            },
+            {
+              "secao": "Singularidade Temporal — Recompensas",
+              "nome": "Eyes of Judgement",
+              "extra": {
+                "Quantidade": "1x"
+              },
+              "chance_pct": 0.0001
+            }
+          ]
+        }
+      ]
     }
   ],
   "item_chance_caps": [

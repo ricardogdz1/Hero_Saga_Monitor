@@ -10,6 +10,7 @@ from gdz_monitor.services.drop_calculator import (
     compute_effective_bonus,
     compute_final_chance,
     compute_pet_effective_bonus,
+    load_maps_catalog,
     normalize_item_name,
 )
 
@@ -125,3 +126,30 @@ class TestAscensao:
 
     def test_sem_drop_final_nao_muda_nada(self):
         assert compute_final_chance(10, 50, final_drop_pct=0) == 15.0
+
+
+class TestNovosItens:
+    def test_chiclete_comemorativo_soma_20(self):
+        r = compute_effective_bonus({"chiclete_comemorativo": True, "chicle": True})
+        assert r["bonus_raw_pct"] == 220  # cumula com o Chicle de Bola
+
+    def test_sorte_do_heroi_da_drop_final(self):
+        r = compute_effective_bonus({"sorte_heroi": True})
+        assert r["bonus_raw_pct"] == 0
+        assert r["final_drop_pct"] == 5
+
+    def test_sorte_do_heroi_soma_com_ascensao(self):
+        r = compute_effective_bonus({"sorte_heroi": True}, rep_levels={"ascensao": 20})
+        assert r["final_drop_pct"] == 10
+
+    def test_pocao_dimensional_so_na_singularidade(self):
+        fora = compute_effective_bonus({"pocao_dimensional": True}, map_id="cheffenia")
+        assert fora["bonus_raw_pct"] == 0
+        assert fora["parts"][0]["kind"] == "map_restricted"
+        dentro = compute_effective_bonus({"pocao_dimensional": True, "drop_pote": True}, map_id="singularidade")
+        assert dentro["bonus_raw_pct"] == 60
+
+    def test_singularidade_existe_no_catalogo_de_mapas(self):
+        mapa = next(m for m in load_maps_catalog()["conteudos"] if m["id"] == "singularidade")
+        nomes = {it["nome"] for s in mapa["secoes"] for it in s["itens"]}
+        assert {"Omnidium", "Bolinho Saltitante", "Libra of Judgement"} <= nomes

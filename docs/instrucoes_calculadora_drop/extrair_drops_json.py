@@ -21,6 +21,7 @@ MD_FILES = [
     "Legiao.md",
     "Trilha_do_Heroi.md",
     "Unknow_Blue_Hole.md",
+    "Singularidade.md",
 ]
 
 

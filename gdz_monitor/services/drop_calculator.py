@@ -14,6 +14,8 @@ Regras de cumulatividade (FUCIONAMENTO DOS BUFFS DE DROPS CON.txt):
 - Demais itens/bônus cumulam entre si.
 - Reputação Bio + Cheffênia + Temporada somam entre si.
 - Ascensão soma com o restante.
+- Sorte do Herói dá Chance de Drop Final (+5%), como a Ascensão 16–20.
+- Poção Dimensional só vale nos mapas de ``only_maps`` (Singularidade).
 
 Chance de Drop Final (Ascensão 16–20) é um bônus separado do drop comum —
 ver ``FINAL_DROP_MODE`` / ``apply_final_drop``.
@@ -318,7 +320,7 @@ def compute_effective_bonus(
 
     cumulative_ids = (
         "drop_pote", "fusao_pote", "manual_mascar", "po_runas", "pocao_doador",
-        "fidelizado", "premium", "bencao_valhalla",
+        "fidelizado", "premium", "bencao_valhalla", "chiclete_comemorativo",
     )
     for bid in cumulative_ids:
         if selected.get(bid):
@@ -333,6 +335,19 @@ def compute_effective_bonus(
             pct = _buff_bonus_value("lata_gatos", map_id, contexto)
             raw_total += pct
             parts.append({"id": "lata_gatos", "bonus_pct": pct, "kind": "cumulative"})
+
+    if selected.get("sorte_heroi"):
+        fin = _buff_final_drop_bonus("sorte_heroi")
+        final_drop_total += fin
+        parts.append({"id": "sorte_heroi", "bonus_pct": 0, "final_drop_pct": fin, "kind": "final_drop"})
+
+    if selected.get("pocao_dimensional"):
+        if _buff_applies_to_map("pocao_dimensional", map_id):
+            pct = _buff_bonus_value("pocao_dimensional", map_id, contexto)
+            raw_total += pct
+            parts.append({"id": "pocao_dimensional", "bonus_pct": pct, "kind": "cumulative"})
+        else:
+            parts.append({"id": "pocao_dimensional", "bonus_pct": 0, "kind": "map_restricted"})
 
     rep_tracks = (
         ("rep_bio", "bio"),
@@ -411,6 +426,24 @@ def _buff_bonus_value(buff_id: str, map_id: str = "", contexto: str = "") -> flo
     return _buff_fixed_bonus(buff_id)
 
 
+def _buff_catalog_row(buff_id: str) -> dict:
+    for grupo in load_buff_catalog_raw().get("grupos") or []:
+        for buff in grupo.get("buffs") or []:
+            if str(buff.get("id") or "") == buff_id:
+                return buff
+    return {}
+
+
+def _buff_final_drop_bonus(buff_id: str) -> float:
+    return float(_buff_catalog_row(buff_id).get("final_drop_pct") or 0)
+
+
+def _buff_applies_to_map(buff_id: str, map_id: str) -> bool:
+    """Buffs com ``only_maps`` só contam nesses mapas; os demais valem em qualquer um."""
+    only = _buff_catalog_row(buff_id).get("only_maps") or []
+    return not only or str(map_id or "") in {str(m) for m in only}
+
+
 def _buff_fixed_bonus(buff_id: str) -> float:
     for grupo in load_buff_catalog_raw().get("grupos") or []:
         for buff in grupo.get("buffs") or []:
@@ -421,6 +454,7 @@ def _buff_fixed_bonus(buff_id: str) -> float:
         "drop_pote": 25, "fusao_pote": 25, "lata_gatos": 20,
         "manual_mascar": 20, "po_runas": 20, "pocao_doador": 35,
         "fidelizado": 20, "premium": 10, "bencao_valhalla": 10,
+        "chiclete_comemorativo": 20, "pocao_dimensional": 35,
     }
     return float(defaults.get(buff_id, 0))
 

@@ -4868,8 +4868,10 @@ function dropBuffCardHtml(buff, groupId) {
         `<option value="${t.level}" ${Number(t.level) === dropRepLevel(track) ? "selected" : ""}>${escapeHtml(t.label || ("Nv " + t.level))}</option>`
       ).join("")}
     </select>`;
+  } else if (Number(buff.final_drop_pct || 0)) {
+    badge = `+${fmtDropBonusPct(buff.final_drop_pct)}% final`;
   } else {
-    badge = `+${buff.bonus_pct}%`;
+    badge = `+${buff.bonus_pct}%` + (buff.only_maps_label ? ` · ${buff.only_maps_label}` : "");
   }
 
   return `<button type="button" class="drop-buff-card ${active ? "on" : ""}" data-buff-id="${escapeHtml(bid)}" data-group="${escapeHtml(groupId)}" ${extraAttrs}>
@@ -5132,7 +5134,7 @@ function dropPctFmt(v) {
   if (!Number.isFinite(n)) return "—";
   if (n >= 1) return (n % 1 ? n.toFixed(2) : String(n)) + "%";
   if (n >= 0.01) return n.toFixed(2) + "%";
-  return n.toFixed(4) + "%";
+  return (n > 0 ? n.toFixed(6).replace(/\.?0+$/, "") : "0") + "%";
 }
 
 function dropFinalTitle(calc, row) {
