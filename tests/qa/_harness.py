@@ -440,12 +440,18 @@ def scenario_listings_and_craft() -> dict:
 
     recipe = next(x for x in craft_profit.load_recipes() if x["product_id"] == 12114)  # Conversor de Fogo
     precos = {12114: 5000, 990: 1000, 7433: 500}
+    # Troca em NPC (equipamento): moeda/material + Zeny → item; nome só na página do item.
+    troca = next(x for x in craft_profit.load_recipes()
+                 if x["source"] == "Troca NPC" and x["zeny"] > 0 and x["ingredients"] and not x["product_name"])
+    precos[troca["product_id"]] = 999_999_999
+    for ing in troca["ingredients"]:
+        precos[ing["id"]] = 10
     consultados = []
 
     def lojas(iid, name="", force_refresh=False):
         consultados.append(iid)
         p = precos.get(int(iid))
-        return ([{"price": p, "sale_type": "zeny", "quantity": 3}] if p else []), {}
+        return ([{"price": p, "sale_type": "zeny", "quantity": 3}] if p else []), {"item_card_title": f"Nome {iid}"}
 
     api_mod.get_stores_from_item_page = lojas
     api._craft.run_sync()
@@ -458,6 +464,17 @@ def scenario_listings_and_craft() -> dict:
     r.check("lucro do Conversor de Fogo", row.get("profit_unit") == 3500 and row.get("complete") is True,
             json.dumps(row, ensure_ascii=False)[:400])
     r.check("receitas completas vêm antes", (rep.get("rows") or [{}])[0].get("complete") is True)
+    trow = next((x for x in rep.get("rows") or [] if x.get("key") == craft_profit.recipe_key(troca)), {})
+    custo = sum(10 * i["qty"] for i in troca["ingredients"]) + troca["zeny"]
+    r.check("troca em NPC: Zeny entra no custo", trow.get("batch_cost") == custo and trow.get("source") == "Troca NPC",
+            json.dumps({k: trow.get(k) for k in ("batch_cost", "zeny", "source")}))
+    r.check("troca em NPC: nome vem da página do item", trow.get("product_name") == f"Nome {troca['product_id']}",
+            str(trow.get("product_name")))
+    r.check("receitas de criação, troca, Reform e episódios/instâncias",
+            {"Criação", "Troca NPC", "Reform", "Episódios e instâncias"} <= {x.get("source") for x in rep.get("rows") or []})
+    grade = rep.get("grade") or []
+    r.check("custos de grade (gemas Éter) no relatório", len(grade) >= 12 and all("expected_cost" in g for g in grade))
+    r.check("gemas Éter são coletadas", 1000325 in consultados and 1000337 in consultados)
 
     rep = r.call("set_craft_manual_price", lambda: api.set_craft_manual_price(7433, 100)) or {}
     row = next((x for x in rep.get("rows") or [] if x.get("key") == key), {})
@@ -475,6 +492,10 @@ def scenario_listings_and_craft() -> dict:
     r.call("set_craft_recipe_params chance inválida", lambda: api.set_craft_recipe_params(key, 1, 150), expect_ok=False)
     r.call("set_craft_recipe_params receita inexistente", lambda: api.set_craft_recipe_params("x:1", 1, 50),
            expect_ok=False)
+    rep = r.call("set_craft_rate HP", lambda: api.set_craft_rate("hero_points", 50000)) or {}
+    r.check("cotação manual de HP aplicada", ((rep.get("rates") or {}).get("hero_points") or {}).get("value") == 50000)
+    r.call("set_craft_rate HP volta ao estimado", lambda: api.set_craft_rate("hero_points", None))
+    r.call("set_craft_rate moeda inválida", lambda: api.set_craft_rate("ouro", 1), expect_ok=False)
     r.call("get_craft_status", api.get_craft_status)
     return {"steps": r.steps}
 

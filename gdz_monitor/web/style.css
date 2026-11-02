@@ -2051,4 +2051,12 @@ kbd { font-size: 11px; color: var(--text3); border: 1px solid var(--panel-brd); 
 }
 .cf-ing > div:nth-child(3), .cf-ing > div:nth-child(4) { text-align: right; }
 .cf-total { margin-top: 12px; color: var(--text2); font-size: 12.5px; }
+.cf-rate-wrap { white-space: nowrap; }
+.cf-rate-wrap .cf-input { width: 120px; }
+.cf-group { cursor: default; color: var(--purple2); font-weight: 600; font-size: 12.5px; background: var(--hover-bg); }
+.cf-row.cf-group > div { grid-column: 1 / -1; text-align: left; }
+.cf-note { color: var(--text3); font-size: 12px; }
+.cf-grade-row { cursor: default; }
+.cf-grade .cf-manual { width: 110px; margin-top: 4px; }
+.cf-more { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 0 12px; }
 

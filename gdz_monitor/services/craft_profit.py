@@ -1,6 +1,8 @@
 """
 Lucro por craft: custo dos materiais (menor preço anunciado) × preço de venda do
-produto, para as receitas do Guia de Criações da wiki (``data/craft_recipes.json``).
+produto, para tudo o que a wiki ensina a obter a partir de outros itens
+(``data/craft_recipes.json``): habilidades de criação, trocas nos NPCs do Mercado
+de Trocas (moedas, materiais e Zeny → equipamentos etc.) e Reform.
 
 O relatório guarda só os PREÇOS coletados (1x por dia, ou sob demanda); o lucro é
 calculado na leitura, para que ajustes do usuário (preço manual de material,
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -22,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 RECIPES_FILE = "craft_recipes.json"
 REPORT_MAX_AGE_HOURS = 24
+COLLECT_WORKERS = 3  # consultas simultâneas ao site na coleta (~2.500 itens)
 
 FetchStoresFn = Callable[[int, str], Tuple[List[dict], dict]]
 
@@ -32,8 +36,61 @@ def load_recipes() -> List[dict]:
     return [r for r in (recipes or []) if isinstance(r, dict) and r.get("product_id")]
 
 
+def load_grade_steps() -> List[dict]:
+    raw = resources.read_json(RECIPES_FILE, {}) or {}
+    steps = raw.get("grade_steps") if isinstance(raw, dict) else None
+    return [s for s in (steps or []) if isinstance(s, dict) and s.get("gem_id")]
+
+
+def grade_item_names(steps: Iterable[dict]) -> Dict[int, str]:
+    names: Dict[int, str] = {}
+    for st in steps:
+        names.setdefault(int(st["gem_id"]), str(st.get("gem_name") or ""))
+        if st.get("bonus_id"):
+            names.setdefault(int(st["bonus_id"]), str(st.get("bonus_name") or ""))
+    return names
+
+
+def compute_grade_rows(steps: List[dict], prices: Dict[str, dict], config: dict) -> List[dict]:
+    """Custo de cada passo do @gradear: por tentativa e esperado por sucesso
+    (tentativas = 1/chance). Bônus: ``bonus_qty`` itens dão +1% (wiki), máx. +10%."""
+    pricer = _Pricer(prices, config)
+    price = pricer.price
+
+    rows: List[dict] = []
+    for st in steps:
+        gem_price, gem_src = price(st["gem_id"])
+        bonus_price, bonus_src = price(st.get("bonus_id"))
+        gems = int(st.get("gems") or 0)
+        zeny = float(st.get("zeny") or 0)
+        chance = _pos_float(st.get("chance"))
+        attempt = gem_price * gems + zeny if gem_price else None
+        bonus_n = 10 * int(st.get("bonus_qty") or 1)  # +10% (máximo) = 10 × itens por +1%
+        attempt_bonus = attempt + bonus_price * bonus_n if attempt is not None and bonus_price else None
+        chance_bonus = min(1.0, chance + 0.10) if chance else None
+        rows.append({
+            **st,
+            "gem_price": gem_price,
+            "gem_source": gem_src,
+            "gem_listings": pricer.listings(st["gem_id"])[0],
+            "bonus_price": bonus_price,
+            "bonus_source": bonus_src,
+            "attempt_cost": attempt,
+            "expected_cost": attempt / chance if attempt is not None and chance else None,
+            # equipamentos que quebram: em média (1-p)/p perdidos por sucesso
+            "expected_breaks": (1 - chance) / chance if st.get("breaks") and chance else 0.0,
+            "bonus_n": bonus_n,
+            "chance_bonus": chance_bonus,
+            "expected_cost_bonus": attempt_bonus / chance_bonus if attempt_bonus is not None and chance_bonus else None,
+        })
+    return rows
+
+
 def recipe_key(recipe: dict) -> str:
-    return f"{recipe.get('skill', '')}:{int(recipe['product_id'])}"
+    """Chave estável da receita; ``variant`` > 1 = mesmo produto com outro custo."""
+    key = f"{recipe.get('skill', '')}:{int(recipe['product_id'])}"
+    variant = int(recipe.get("variant") or 1)
+    return key if variant <= 1 else f"{key}#{variant}"
 
 
 def item_names(recipes: Iterable[dict]) -> Dict[int, str]:
@@ -54,24 +111,98 @@ def _pos_float(v) -> Optional[float]:
 
 
 def market_price_from_stores(stores: List[dict]) -> dict:
-    """Menor preço em zeny + concorrência (nº de anúncios e unidades)."""
-    z = snapshot_from_stores(stores)["c"].get("zeny")
-    if not z:
-        return {"min": None, "med": None, "n": 0, "q": 0}
-    return {"min": z["min"], "med": z["med"], "n": z["n"], "q": z["q"]}
+    """Menor preço em zeny + concorrência (nº de anúncios e unidades); ``c`` traz o
+    resumo de cada moeda (o mercado de itens de ponta roda em Hero Points)."""
+    snap = snapshot_from_stores(stores)["c"]
+    z = snap.get("zeny") or {}
+    return {
+        "min": z.get("min"), "med": z.get("med"), "n": z.get("n", 0), "q": z.get("q", 0),
+        "c": {cur: {"min": v["min"], "med": v["med"], "n": v["n"], "q": v["q"]} for cur, v in snap.items()},
+    }
+
+
+RATE_CURRENCIES = ("hero_points", "rmt")
+
+
+def estimate_rates(prices: Dict[str, dict], min_items: int = 3) -> Dict[str, Optional[float]]:
+    """Cotação em zeny de 1 HP / 1 RMT: mediana de (menor zeny ÷ menor na moeda)
+    dos itens anunciados nas duas moedas. Mediana para não ser puxada por anúncios absurdos."""
+    from statistics import median
+
+    out: Dict[str, Optional[float]] = {}
+    for cur in RATE_CURRENCIES:
+        ratios = []
+        for p in prices.values():
+            c = (p or {}).get("c") or {}
+            z = _pos_float((c.get("zeny") or {}).get("min"))
+            o = _pos_float((c.get(cur) or {}).get("min"))
+            if z and o:
+                ratios.append(z / o)
+        out[cur] = float(median(ratios)) if len(ratios) >= min_items else None
+    return out
+
+
+def effective_rates(prices: Dict[str, dict], config: dict) -> Dict[str, dict]:
+    """Cotação usada: a do usuário (config ``rates``) ou a estimada do mercado."""
+    est = estimate_rates(prices)
+    user = config.get("rates") or {}
+    out = {}
+    for cur in RATE_CURRENCIES:
+        u = _pos_float(user.get(cur))
+        out[cur] = {"value": u or est.get(cur), "source": "manual" if u else ("mercado" if est.get(cur) else ""),
+                    "estimated": est.get(cur)}
+    return out
+
+
+class _Pricer:
+    """Preço em zeny de um item: manual > menor anúncio (zeny ou HP/RMT convertidos)."""
+
+    _LABEL = {"hero_points": "HP", "rmt": "RMT"}
+
+    def __init__(self, prices: Dict[str, dict], config: dict):
+        self.prices = prices
+        self.manual = {str(k): _pos_float(v) for k, v in (config.get("manual_prices") or {}).items()}
+        self.rates = {k: v["value"] for k, v in effective_rates(prices, config).items()}
+
+    def _candidates(self, iid, field: str):
+        p = self.prices.get(str(iid)) or {}
+        c = p.get("c") or {}
+        z = _pos_float((c.get("zeny") or {}).get(field)) or _pos_float(p.get(field))  # relatório antigo: só zeny
+        if z:
+            yield z, "mercado"
+        for cur in RATE_CURRENCIES:
+            v = _pos_float((c.get(cur) or {}).get(field))
+            if v and self.rates.get(cur):
+                yield v * self.rates[cur], f"mercado ({self._LABEL[cur]})"
+
+    def price(self, iid) -> Tuple[Optional[float], str]:
+        m = self.manual.get(str(iid))
+        if m:
+            return m, "manual"
+        best = min(self._candidates(iid, "min"), default=None, key=lambda x: x[0])
+        return best if best else (None, "")
+
+    def median(self, iid) -> Optional[float]:
+        best = min(self._candidates(iid, "med"), default=None, key=lambda x: x[0])
+        return best[0] if best else None
+
+    def listings(self, iid) -> Tuple[int, int]:
+        p = self.prices.get(str(iid)) or {}
+        c = p.get("c")
+        if not c:
+            return int(p.get("n") or 0), int(p.get("q") or 0)
+        return sum(int(v.get("n") or 0) for v in c.values()), sum(int(v.get("q") or 0) for v in c.values())
 
 
 def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> List[dict]:
     """Uma linha por receita com custo, venda e lucro (zeny)."""
-    manual = {str(k): _pos_float(v) for k, v in (config.get("manual_prices") or {}).items()}
+    pricer = _Pricer(prices, config)
+    unit_price = pricer.price
     overrides = config.get("recipes") or {}
 
-    def unit_price(iid: int) -> Tuple[Optional[float], str]:
-        m = manual.get(str(iid))
-        if m:
-            return m, "manual"
-        p = (prices.get(str(iid)) or {}).get("min")
-        return (_pos_float(p), "mercado") if _pos_float(p) else (None, "")
+    def name_of(iid: int, wiki_name) -> str:
+        # Trocas da wiki vêm sem nome ("Item #123"): usa o título da página do item.
+        return str(wiki_name or (prices.get(str(iid)) or {}).get("name") or f"Item {iid}")
 
     rows: List[dict] = []
     for r in recipes:
@@ -88,34 +219,38 @@ def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> 
             iid = int(ing["id"])
             qty = int(ing.get("qty") or 1)
             price, src = unit_price(iid)
-            mk = prices.get(str(iid)) or {}
+            n_list, n_units = pricer.listings(iid)
             ingredients.append({
                 "id": iid,
-                "name": str(ing.get("name") or f"Item {iid}"),
+                "name": name_of(iid, ing.get("name")),
                 "qty": qty,
                 "unit_price": price,
                 "source": src,
-                "listings": int(mk.get("n") or 0),
-                "on_sale": int(mk.get("q") or 0),
+                "listings": n_list,
+                "on_sale": n_units,
                 "subtotal": price * qty if price else None,
             })
             if price:
                 batch_cost += price * qty
             else:
-                missing.append(str(ing.get("name") or iid))
+                missing.append(name_of(iid, ing.get("name")))
+        zeny = _pos_float(r.get("zeny")) or 0.0
+        batch_cost += zeny
 
         pid = int(r["product_id"])
         sell, sell_src = unit_price(pid)
-        pm = prices.get(str(pid)) or {}
+        p_list, p_units = pricer.listings(pid)
         expected_units = yld * chance
         complete = not missing and sell is not None
         cost_unit = batch_cost / expected_units if expected_units and not missing else None
         profit_unit = (sell - cost_unit) if complete and cost_unit is not None else None
         rows.append({
             "key": key,
+            "source": str(r.get("source") or "Criação"),
             "skill": str(r.get("skill") or ""),
             "product_id": pid,
-            "product_name": str(r.get("product_name") or f"Item {pid}"),
+            "product_name": name_of(pid, r.get("product_name")),
+            "zeny": zeny,
             "yield": yld,
             "chance": chance,
             "expected_units": expected_units,
@@ -125,9 +260,9 @@ def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> 
             "cost_unit": cost_unit,
             "sell_price": sell,
             "sell_source": sell_src,
-            "sell_median": _pos_float(pm.get("med")),
-            "product_listings": int(pm.get("n") or 0),
-            "product_on_sale": int(pm.get("q") or 0),
+            "sell_median": pricer.median(pid),
+            "product_listings": p_list,
+            "product_on_sale": p_units,
             "profit_unit": profit_unit,
             "profit_batch": profit_unit * expected_units if profit_unit is not None else None,
             "margin": (profit_unit / cost_unit) if profit_unit is not None and cost_unit else None,
@@ -143,25 +278,43 @@ def collect_prices(
     *,
     progress: Optional[Callable[[int, int], None]] = None,
     should_stop: Optional[Callable[[], bool]] = None,
+    extra_names: Optional[Dict[int, str]] = None,
 ) -> Dict[str, dict]:
     """Consulta as lojas de todos os produtos e materiais (cada consulta também
     alimenta o histórico de anúncios)."""
     names = item_names(recipes)
+    for iid, nm in (extra_names or {}).items():
+        names.setdefault(int(iid), nm)
     ids = sorted(names)
     prices: Dict[str, dict] = {}
-    for i, iid in enumerate(ids, 1):
-        if should_stop and should_stop():
-            break
+    lock = threading.Lock()
+    auth_error: List[BaseException] = []
+
+    def one(iid: int) -> None:
+        if auth_error or (should_stop and should_stop()):
+            return
         try:
-            stores, _meta = fetch_stores(iid, names.get(iid, ""))
-            prices[str(iid)] = {**market_price_from_stores(stores or []), "ok": True}
-        except HerosagaAuthRequired:
-            raise
+            stores, meta = fetch_stores(iid, names.get(iid, ""))
+            entry = {**market_price_from_stores(stores or []), "ok": True}
+            title = str((meta or {}).get("item_card_title") or "").strip()
+            if title:
+                entry["name"] = title
+        except HerosagaAuthRequired as exc:
+            auth_error.append(exc)
+            return
         except Exception as exc:  # noqa: BLE001 — um item com erro não para o lote
             logger.debug("Craft: falha ao consultar item %s: %s", iid, exc)
-            prices[str(iid)] = {"min": None, "med": None, "n": 0, "q": 0, "ok": False}
+            entry = {"min": None, "med": None, "n": 0, "q": 0, "c": {}, "ok": False}
+        with lock:
+            prices[str(iid)] = entry
+            done = len(prices)
         if progress:
-            progress(i, len(ids))
+            progress(done, len(ids))
+
+    with ThreadPoolExecutor(max_workers=COLLECT_WORKERS, thread_name_prefix="craft-collect") as pool:
+        list(pool.map(one, ids))
+    if auth_error:
+        raise auth_error[0]
     return prices
 
 
@@ -210,7 +363,8 @@ class CraftRunner:
     def _run(self) -> None:
         try:
             recipes = load_recipes()
-            prices = collect_prices(recipes, self._fetch, progress=self._progress)
+            prices = collect_prices(recipes, self._fetch, progress=self._progress,
+                                    extra_names=grade_item_names(load_grade_steps()))
             persistence.save_craft_report({
                 "generated_at": datetime.now().isoformat(timespec="seconds"),
                 "prices": prices,
