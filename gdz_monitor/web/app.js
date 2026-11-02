@@ -190,6 +190,13 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+// Grade de encantamento do item no comércio (D, C, B, A, R, S, SS); sem grade = nada.
+const ITEM_GRADES = ["D", "C", "B", "A", "R", "S", "SS"];
+function gradeBadge(grade) {
+  const g = String(grade || "").trim().toUpperCase();
+  if (!ITEM_GRADES.includes(g)) return "";
+  return `<span class="grade-badge grade-${g.toLowerCase()}" title="Grade ${g}">${g}</span>`;
+}
 function priceChips(prices) {
   const keys = ORDER.filter((k) => prices && prices[k] != null);
   if (keys.length === 0) return '<span class="chip empty">sem preço</span>';
@@ -3785,6 +3792,7 @@ function renderVendorShopModal(modalEl, data) {
     return `<tr class="vshop-item-row" data-item-id="${it.item_id || ""}" data-item-name="${String(it.item_name || "").replace(/"/g, "&quot;")}">
       <td><div class="vshop-item-name">${it.icon ? `<img src="${it.icon}" alt="">` : ""}<span>${escapeHtml(it.item_name || "—")}</span><span class="vshop-monitor-slot"></span></div></td>
       <td>${ref}</td>
+      <td>${gradeBadge(it.grade)}</td>
       <td>${vshopCell(it.slots)}</td>
       <td>${vshopCell(it.slot1)}</td>
       <td>${vshopCell(it.slot2)}</td>
@@ -3811,7 +3819,7 @@ function renderVendorShopModal(modalEl, data) {
       <div class="vshop-table-wrap">
         <table class="vshop-table">
           <thead><tr>
-            <th>Nome</th><th>Ref.</th><th>Slots</th><th>S1</th><th>S2</th><th>S3</th><th>S4</th><th>Random</th><th>Preço</th><th>Qtd</th>
+            <th>Nome</th><th>Ref.</th><th>Grade</th><th>Slots</th><th>S1</th><th>S2</th><th>S3</th><th>S4</th><th>Random</th><th>Preço</th><th>Qtd</th>
           </tr></thead>
           <tbody>${rows}</tbody>
         </table>
@@ -4057,10 +4065,10 @@ function myShopCardItemHtml(r, currency) {
   } else {
     qty = `<span class="ms-item-qty"><em>${r.sold_qty}</em>/${r.initial_qty} vend.</span>`;
   }
-  const tip = `${ref}${r.item_name} — preço un. ${cur.fmt(r.unit_price)} ${cur.label} · vendidos ${r.sold_qty} · restam ${r.current_qty}`;
+  const tip = `${ref}${r.grade ? `[${r.grade}] ` : ""}${r.item_name} — preço un. ${cur.fmt(r.unit_price)} ${cur.label} · vendidos ${r.sold_qty} · restam ${r.current_qty}`;
   return `<div class="ms-item${soldOut ? " sold-out" : ""}" title="${escapeHtml(tip)}">
     <span class="ms-item-icon">${r.icon ? `<img src="${r.icon}" alt="">` : ""}</span>
-    <span class="ms-item-name">${ref ? `<span class="refine-badge">${ref.trim()}</span> ` : ""}${escapeHtml(r.item_name)}</span>
+    <span class="ms-item-name">${ref ? `<span class="refine-badge">${ref.trim()}</span> ` : ""}${r.grade ? `${gradeBadge(r.grade)} ` : ""}${escapeHtml(r.item_name)}</span>
     ${qty}
   </div>`;
 }
@@ -4249,7 +4257,7 @@ function myShopDetailRowHtml(r, currency) {
     ? `<span style="color:var(--${currency})">${cur.fmt(r.profit)}</span>`
     : `<span class="vshop-muted" title="Informe o custo unitário para calcular o lucro">—</span>`;
   return `<tr class="${r.sold_qty > 0 ? "ms-row-sold" : ""}" data-key="${escapeHtml(r.key)}">
-    <td><div class="vshop-item-name">${r.icon ? `<img src="${r.icon}" alt="">` : ""}<span>${ref}${escapeHtml(r.item_name)}</span>${flag}</div>${extras ? `<div class="ms-row-extra">${escapeHtml(extras)}</div>` : ""}</td>
+    <td><div class="vshop-item-name">${r.icon ? `<img src="${r.icon}" alt="">` : ""}<span>${ref}${r.grade ? `${gradeBadge(r.grade)} ` : ""}${escapeHtml(r.item_name)}</span>${flag}</div>${extras ? `<div class="ms-row-extra">${escapeHtml(extras)}</div>` : ""}</td>
     <td class="vshop-price">${cur.fmt(r.unit_price)}</td>
     <td>${r.initial_qty}</td>
     <td class="${r.sold_qty > 0 ? "ms-sold" : ""}">${r.sold_qty}</td>
@@ -4516,7 +4524,7 @@ async function myShopsLocateStores(modal, itemId, itemName, backQuery) {
       return `
         <div class="msl-item msl-store" data-vendor-id="${s.vendor_id}">
           <div class="msl-item-info">
-            <div class="nm">${ref}${escapeHtml(s.shop)}</div>
+            <div class="nm">${ref}${s.grade ? `${gradeBadge(s.grade)} ` : ""}${escapeHtml(s.shop)}</div>
             <div class="meta">${s.quantity > 1 ? `${s.quantity}x · ` : ""}<span style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</span></div>
           </div>
           <button type="button" class="lbtn ghost msl-view" title="Abrir a loja completa para conferir">Ver loja</button>
@@ -5384,7 +5392,7 @@ async function loadDetailStores(item, reqId) {
         ? ` data-vendor-id="${s.vendor_id}" data-shop="${String(s.shop || "").replace(/"/g, "&quot;")}" title="Ver loja completa"`
         : "";
       return `<div class="store-row${clickable}"${vendorAttr} style="animation-delay:${i * 30}ms">
-        ${ref}
+        ${ref}${gradeBadge(s.grade)}
         <div class="shop"><div class="nm">${escapeHtml(s.shop)}</div><div class="meta">${escapeHtml(extra || "unidade")}${s.vendor_id ? " · clique para abrir loja" : ""}</div></div>
         <div class="pr" style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</div>
       </div>`;

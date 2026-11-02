@@ -15,3 +15,7 @@ def test_edicoes_durante_atualizacao_longa_nao_se_perdem(run_scenario):
 def test_minhas_lojas_seguem_personagem_apos_reinicio(run_scenario):
     # Regressão: o reinício do servidor troca o ID da loja e o tracking parava.
     assert_steps(run_scenario("my_shops_relink"))
+
+
+def test_grade_do_comercio_chega_a_ui(run_scenario):
+    assert_steps(run_scenario("item_grade"))

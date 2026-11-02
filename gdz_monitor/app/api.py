@@ -53,6 +53,7 @@ from gdz_monitor.external.item_icon_cache import (
 from gdz_monitor.services.market.item_search import ItemSearchService
 from gdz_monitor.services.market.monitored import splice_category_block
 from gdz_monitor.services.market.search_history import append_search as _append_search
+from gdz_monitor.services.market.vendor_shop import annotate_stores_with_grade, item_may_have_grade
 from gdz_monitor.app.alert_worker import get_alert_worker
 from gdz_monitor.app.discord_login import open_discord_login_window
 
@@ -288,6 +289,7 @@ def _store_payload(s: dict) -> dict:
         "refinement": int(s.get("refinement") or 0),
         "cards": int(s.get("cards") or 0),
         "quantity": int(s.get("quantity") or s.get("amount") or 1),
+        "grade": str(s.get("grade") or ""),
     }
     try:
         vid = int(s.get("vendor_id") or 0)
@@ -474,6 +476,13 @@ class Api:
 
         stores = stores or []
         meta = meta or {}
+        if stores and item_may_have_grade(meta.get("item_description")):
+            try:
+                annotate_stores_with_grade(iid, stores)
+            except HerosagaAuthRequired:
+                raise
+            except Exception:  # noqa: BLE001 — sem grade não impede o detalhe
+                pass
         icon_url = resolve_item_icon_url(
             iid,
             (entry or {}).get("item_icon_url") or meta.get("item_icon_url") or "",
@@ -531,6 +540,7 @@ class Api:
                 "item_name": str(raw.get("item_name") or (f"Item {iid}" if iid else "—")),
                 "icon": _icon_from_map(iid, raw.get("icon_url") or "", icons_map) if iid else "",
                 "refinement": int(raw.get("refinement") or 0),
+                "grade": str(raw.get("grade") or ""),
                 "slots": str(raw.get("slots") or ""),
                 "slot1": str(raw.get("slot1") or ""),
                 "slot2": str(raw.get("slot2") or ""),

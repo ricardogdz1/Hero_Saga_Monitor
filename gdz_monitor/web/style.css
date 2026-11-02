@@ -849,6 +849,15 @@ html, body {
 .store-row .shop .meta { font-size: 11px; color: var(--text3); margin-top: 2px; }
 .store-row .pr { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .refine-badge { font-size: 11px; font-weight: 700; flex: none; padding: 2px 7px; border-radius: 7px; color: var(--zeny); background: color-mix(in srgb, var(--zeny) 14%, transparent); }
+.grade-badge { display: inline-block; font-size: 11px; font-weight: 800; flex: none; min-width: 18px; text-align: center; padding: 2px 6px; border-radius: 7px; letter-spacing: .02em; color: var(--grade-c, #9aa4b2); background: color-mix(in srgb, var(--grade-c, #9aa4b2) 16%, transparent); border: 1px solid color-mix(in srgb, var(--grade-c, #9aa4b2) 40%, transparent); }
+.grade-badge.grade-d { --grade-c: #ff9f43; }
+.grade-badge.grade-c { --grade-c: #5fd068; }
+.grade-badge.grade-b { --grade-c: #4fa3ff; }
+.grade-badge.grade-a { --grade-c: #c77dff; }
+.grade-badge.grade-r { --grade-c: #ff5e7e; }
+.grade-badge.grade-s { --grade-c: #ffcc33; }
+.grade-badge.grade-ss { --grade-c: #ffe680; background: linear-gradient(135deg, color-mix(in srgb, #ffcc33 28%, transparent), color-mix(in srgb, #ff5e7e 22%, transparent)); }
+.ms-item-name .grade-badge { font-size: 10px; padding: 1px 5px; }
 .drawer-state { color: var(--text3); font-size: 13px; text-align: center; padding: 40px 16px; }
 .drawer-state.err { color: #f87171; }
 .drawer-state .spinner { margin: 0 auto 14px; }

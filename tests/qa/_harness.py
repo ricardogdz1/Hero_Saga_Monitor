@@ -329,6 +329,49 @@ def scenario_my_shops_relink() -> dict:
     return {"steps": r.steps}
 
 
+def scenario_item_grade() -> dict:
+    """Grade do comércio (D…SS) chega ao detalhe do item, à loja e a Minhas Lojas; sem grade = vazio."""
+    import gdz_monitor.services.market.vendor_shop as vs
+
+    api = api_mod.Api()
+    r = Recorder()
+
+    def item(iid, ref, preco, grade, qtd=1):
+        return {"item_id": iid, "item_name": "Death Rune Boots", "refinement": ref,
+                "price_text": preco, "quantity": qtd, "grade": grade}
+
+    vitrines = {
+        11: {"ok": True, "vendor_name": "Loja A", "items": [item(470176, 11, "100,000 c", "B")]},
+        12: {"ok": True, "vendor_name": "Loja B", "items": [item(470176, 9, "80,000 c", "")]},
+    }
+    vs.fetch_vendor_shop = lambda vid, force_refresh=False: vitrines.get(int(vid), {"ok": False})
+    lojas = [
+        {"char_name": "Loja A", "price": 100000.0, "refinement": 11, "quantity": 1, "sale_type": "hero_points", "vendor_id": 11},
+        {"char_name": "Loja B", "price": 80000.0, "refinement": 9, "quantity": 1, "sale_type": "hero_points", "vendor_id": 12},
+    ]
+    meta = {"item_description": "[Bonus by Grade]\n[Grade D]: MATK +5%"}
+    api_mod.get_stores_from_item_page = lambda iid, name="", force_refresh=False: ([dict(s) for s in lojas], dict(meta))
+
+    d = r.call("get_item_detail com grade", lambda: api.get_item_detail(470176)) or {}
+    by_shop = {s.get("shop"): s for s in d.get("stores") or []}
+    r.check("loja com grade B", (by_shop.get("Loja A") or {}).get("grade") == "B", json.dumps(d.get("stores"), ensure_ascii=False))
+    r.check("loja sem grade fica vazia", (by_shop.get("Loja B") or {}).get("grade") == "")
+
+    meta = {"item_description": "Poção comum."}
+    chamadas = []
+    vs.fetch_vendor_shop = lambda vid, force_refresh=False: chamadas.append(vid) or vitrines.get(int(vid), {"ok": False})
+    d = r.call("get_item_detail item sem grade", lambda: api.get_item_detail(501)) or {}
+    r.check("item sem grade não abre lojas", not chamadas and all(s.get("grade") == "" for s in d.get("stores") or []))
+
+    shop = r.call("get_vendor_shop com grade", lambda: api.get_vendor_shop(11)) or {}
+    r.check("vitrine traz a grade", [i.get("grade") for i in shop.get("items") or []] == ["B"])
+
+    r.call("my_shops_add", lambda: api.my_shops_add("11"))
+    det = r.call("my_shops_detail", lambda: api.my_shops_detail(11)) or {}
+    r.check("Minhas Lojas mostra a grade", [x.get("grade") for x in det.get("rows") or []] == ["B"])
+    return {"steps": r.steps}
+
+
 def scenario_storage() -> dict:
     """Dados e imagens do programa vão para o banco SQLite; JSON antigos do HOME são migrados."""
     import glob
@@ -384,6 +427,7 @@ SCENARIOS = {
     "smoke": scenario_smoke,
     "concurrency": scenario_concurrency,
     "my_shops_relink": scenario_my_shops_relink,
+    "item_grade": scenario_item_grade,
     "storage": scenario_storage,
 }
 

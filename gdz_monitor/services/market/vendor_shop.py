@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urljoin
 
 from gdz_monitor.core.constants import BASE_URL
@@ -31,6 +32,37 @@ def _cell_text(td) -> str:
     if td is None:
         return ""
     return td.get_text(" ", strip=True)
+
+
+GRADES = ("D", "C", "B", "A", "R", "S", "SS")
+
+
+def normalize_grade(value) -> str:
+    """Grade de encantamento (D, C, B, A, R, S, SS) ou "" quando o item não tem."""
+    s = str(value or "").strip().upper()
+    if s.startswith("GRADE"):
+        s = s[5:].strip()
+    return s if s in GRADES else ""
+
+
+def parse_grade_cell(td) -> str:
+    """Lê a célula «Grade» do viewshop (``div.item-grade.grade-x`` / «Nenhum»)."""
+    if td is None:
+        return ""
+    box = td.find(class_="item-grade")
+    if box is None:
+        return normalize_grade(_cell_text(td))
+    strong = box.find("strong")
+    g = normalize_grade(strong.get_text(strip=True) if strong else "")
+    if g:
+        return g
+    for cls in box.get("class") or []:
+        if cls.lower().startswith("grade-"):
+            g = normalize_grade(cls[6:])
+            if g:
+                return g
+    img = box.find("img", alt=True)
+    return normalize_grade(img.get("alt") if img else "")
 
 
 def _col_index(headers: List[str], *needles: str) -> Optional[int]:
@@ -102,12 +134,13 @@ def parse_viewshop_html(html: str, *, base_url: str = BASE_URL) -> dict:
             "id": _col_index(headers, "id"),
             "name": _col_index(headers, "nome"),
             "refine": _col_index(headers, "refin"),
+            "grade": _col_index(headers, "grade"),
             "slots": _col_index(headers, "slots"),
             "slot1": _col_index(headers, "slot 1"),
             "slot2": _col_index(headers, "slot 2"),
             "slot3": _col_index(headers, "slot 3"),
             "slot4": _col_index(headers, "slot 4"),
-            "random": _col_index(headers, "random"),
+            "random": _col_index(headers, "random", "encantamento", "lapine"),
             "price": _col_index(headers, "pre"),
             "qty": _col_index(headers, "quant"),
         }
@@ -175,6 +208,7 @@ def parse_viewshop_html(html: str, *, base_url: str = BASE_URL) -> dict:
                 "item_name": item_name or (f"Item {item_id}" if item_id else "—"),
                 "icon_url": icon_url,
                 "refinement": refine,
+                "grade": parse_grade_cell(cols[idx["grade"]]) if idx.get("grade") is not None and idx["grade"] < len(cols) else "",
                 "slots": col(cols, "slots", 3),
                 "slot1": col(cols, "slot1", 4),
                 "slot2": col(cols, "slot2", 5),
@@ -232,6 +266,94 @@ def search_vendor_ids_by_char(char_name, *, force_refresh: bool = True) -> List[
     url = f"{BASE_URL}/?module=vending&action=index&char_name={quote(name)}"
     html = HerosagaScraper()._fetch_url(url, timeout=25, force_refresh=force_refresh)
     return parse_vending_index_html(html or "")
+
+
+def item_may_have_grade(description) -> bool:
+    """Itens com grade de encantamento listam o bônus por grade na descrição."""
+    return bool(re.search(r"\bgrade\b", str(description or ""), re.I))
+
+
+def annotate_stores_with_grade(
+    item_id,
+    stores: List[dict],
+    *,
+    fetch_shop_fn: Optional[Callable[[int], dict]] = None,
+    max_workers: int = 6,
+    max_shops: int = 40,
+) -> List[dict]:
+    """
+    Preenche ``store["grade"]`` nas lojas da página do item.
+
+    A tabela «Lojas Abertas» do site não mostra a grade; ela só aparece no
+    viewshop. Cada loja (``vendor_id``) é aberta uma vez e a linha é casada
+    por item, refino e preço unitário. Sem grade (ou sem casamento) = "".
+    """
+    from gdz_monitor.services.market.price_parse import parse_price_cell
+
+    try:
+        iid = int(item_id)
+    except (TypeError, ValueError):
+        return stores
+    fetch = fetch_shop_fn or fetch_vendor_shop
+    vids: List[int] = []
+    for st in stores or []:
+        try:
+            vid = int(st.get("vendor_id") or 0)
+        except (TypeError, ValueError):
+            vid = 0
+        if vid > 0 and vid not in vids:
+            vids.append(vid)
+    vids = vids[:max_shops]
+    if not vids:
+        return stores
+
+    def _load(vid: int):
+        try:
+            return vid, fetch(vid) or {}
+        except Exception as exc:  # noqa: BLE001 — falha numa loja não trava as outras
+            from gdz_monitor.adapters.herosaga_session import HerosagaAuthRequired
+
+            if isinstance(exc, HerosagaAuthRequired):
+                raise
+            logger.debug("annotate_stores_with_grade %s: %s", vid, exc)
+            return vid, {}
+
+    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(vids)))) as pool:
+        shops = dict(pool.map(_load, vids))
+
+    pools: Dict[int, List[dict]] = {}
+    for vid, shop in shops.items():
+        rows = []
+        for it in (shop.get("items") or []) if shop.get("ok") else []:
+            if not isinstance(it, dict) or it.get("item_id") != iid:
+                continue
+            rows.append({
+                "refinement": int(it.get("refinement") or 0),
+                "price": float(parse_price_cell(str(it.get("price_text") or "")) or 0),
+                "grade": normalize_grade(it.get("grade")),
+            })
+        pools[vid] = rows
+
+    for st in stores or []:
+        st.setdefault("grade", "")
+        try:
+            vid = int(st.get("vendor_id") or 0)
+        except (TypeError, ValueError):
+            continue
+        rows = pools.get(vid) or []
+        ref = int(st.get("refinement") or 0)
+        try:
+            price = float(st.get("price") or 0)
+        except (TypeError, ValueError):
+            price = 0.0
+        hit = next(
+            (r for r in rows if r["refinement"] == ref and abs(r["price"] - price) < 0.005),
+            None,
+        )
+        if hit is not None:
+            rows.remove(hit)
+            st["grade"] = hit["grade"]
+    return stores
 
 
 def fetch_vendor_shop(vendor_id, *, force_refresh: bool = False) -> dict:
