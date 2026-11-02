@@ -542,7 +542,7 @@ class Api:
     @_catch_herosaga_auth
     def get_vendor_shop(self, vendor_id) -> dict:
         """Carrega inventário completo de uma loja (viewshop)."""
-        from gdz_monitor.services.market.vendor_shop import fetch_vendor_shop
+        from gdz_monitor.services.market.vendor_shop import fetch_vendor_shop_for_view
 
         try:
             vid = int(vendor_id)
@@ -552,7 +552,7 @@ class Api:
             return {"ok": False, "error": "ID de loja inválido."}
 
         try:
-            data = fetch_vendor_shop(vid)
+            data = fetch_vendor_shop_for_view(vid)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
 

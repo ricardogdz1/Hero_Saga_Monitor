@@ -5,8 +5,11 @@ URL: /?module=vending&action=viewshop&id={VENDOR_ID}
 
 from __future__ import annotations
 
+import copy
 import logging
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import urljoin
@@ -14,6 +17,25 @@ from urllib.parse import urljoin
 from gdz_monitor.core.constants import BASE_URL
 
 logger = logging.getLogger(__name__)
+
+# Lojas lidas há pouco (pela grade ou pela tela) — abrir uma delas não volta ao site.
+RECENT_SHOP_TTL = 90.0
+_recent_shops: Dict[int, tuple] = {}
+_recent_lock = threading.Lock()
+# Lojas sendo abertas na tela: a busca de grade (2º plano) espera para não disputar o site.
+_foreground = {"n": 0}
+_foreground_cond = threading.Condition()
+
+
+def _remember_shop(vid: int, data: dict) -> None:
+    if data.get("ok"):
+        with _recent_lock:
+            _recent_shops[vid] = (time.monotonic(), copy.deepcopy(data))
+
+
+def _wait_foreground_idle(timeout: float = 30.0) -> None:
+    with _foreground_cond:
+        _foreground_cond.wait_for(lambda: _foreground["n"] == 0, timeout=timeout)
 
 
 def extract_vendor_id(href: str) -> Optional[int]:
@@ -273,7 +295,7 @@ def annotate_stores_with_grade(
     stores: List[dict],
     *,
     fetch_shop_fn: Optional[Callable[[int], dict]] = None,
-    max_workers: int = 6,
+    max_workers: int = 1,
     max_shops: int = 40,
     cancelled: Optional[Callable[[], bool]] = None,
 ) -> List[dict]:
@@ -284,6 +306,8 @@ def annotate_stores_with_grade(
     viewshop. Cada loja (``vendor_id``) é aberta uma vez e a linha é casada
     por item, refino e preço unitário. Sem grade (ou sem casamento) = "".
     ``cancelled()`` verdadeiro faz as lojas ainda não abertas serem puladas.
+    Uma loja por vez: o site atende a sessão em fila, então paralelo não acelera
+    e só atrasa a loja que o usuário clicar.
     """
     from gdz_monitor.services.market.price_parse import parse_price_cell
 
@@ -300,15 +324,28 @@ def annotate_stores_with_grade(
             vid = 0
         if vid > 0 and vid not in vids:
             vids.append(vid)
+    # Mais baratas primeiro: são as que o usuário costuma abrir (e ficam em cache).
+    first_price: Dict[int, float] = {}
+    for st in stores or []:
+        try:
+            vid, price = int(st.get("vendor_id") or 0), float(st.get("price") or 0)
+        except (TypeError, ValueError):
+            continue
+        if vid > 0 and price > 0:
+            first_price[vid] = min(price, first_price.get(vid, price))
+    vids.sort(key=lambda v: first_price.get(v, float("inf")))
     vids = vids[:max_shops]
     if not vids:
         return stores
 
     def _load(vid: int):
+        _wait_foreground_idle()
         if cancelled is not None and cancelled():
             return vid, {}
         try:
-            return vid, fetch(vid) or {}
+            shop = fetch(vid) or {}
+            _remember_shop(vid, shop)
+            return vid, shop
         except Exception as exc:  # noqa: BLE001 — falha numa loja não trava as outras
             from gdz_monitor.adapters.herosaga_session import HerosagaAuthRequired
 
@@ -353,6 +390,29 @@ def annotate_stores_with_grade(
             rows.remove(hit)
             st["grade"] = hit["grade"]
     return stores
+
+
+def fetch_vendor_shop_for_view(vendor_id, *, max_age: float = RECENT_SHOP_TTL) -> dict:
+    """Loja para abrir na tela: reaproveita leitura recente e tem prioridade sobre a grade."""
+    try:
+        vid = int(vendor_id)
+    except (TypeError, ValueError):
+        vid = 0
+    with _recent_lock:
+        hit = _recent_shops.get(vid)
+    if hit and time.monotonic() - hit[0] <= max_age:
+        return copy.deepcopy(hit[1])
+    with _foreground_cond:
+        _foreground["n"] += 1
+    try:
+        data = fetch_vendor_shop(vendor_id)
+    finally:
+        with _foreground_cond:
+            _foreground["n"] -= 1
+            _foreground_cond.notify_all()
+    if vid > 0:
+        _remember_shop(vid, data)
+    return data
 
 
 def fetch_vendor_shop(vendor_id, *, force_refresh: bool = False) -> dict:

@@ -82,3 +82,47 @@ def test_my_shops_snapshot_e_diff_carregam_grade():
     snap = snapshot_from_shop(shop)
     rows = diff_shop(snap, snapshot_from_shop({"items": []}))["rows"]
     assert rows[0]["grade"] == "B" and rows[0]["sold_qty"] == 1
+
+
+def test_loja_lida_pela_grade_abre_sem_ir_ao_site(monkeypatch):
+    import gdz_monitor.services.market.vendor_shop as vs
+
+    monkeypatch.setattr(vs, "_recent_shops", {})
+    shop = {"ok": True, "items": [{"item_id": 470176, "refinement": 0, "price_text": "1 c", "grade": "B"}]}
+    annotate_stores_with_grade(470176, [{"vendor_id": 7, "refinement": 0, "price": 1.0}],
+                               fetch_shop_fn=lambda vid: shop)
+    monkeypatch.setattr(vs, "fetch_vendor_shop", lambda *a, **k: (_ for _ in ()).throw(AssertionError("foi ao site")))
+    assert vs.fetch_vendor_shop_for_view(7)["items"][0]["grade"] == "B"
+    # Leitura velha (além do TTL) volta ao site.
+    monkeypatch.setattr(vs, "fetch_vendor_shop", lambda *a, **k: {"ok": True, "items": []})
+    assert vs.fetch_vendor_shop_for_view(7, max_age=-1)["items"] == []
+
+
+def test_grade_espera_a_loja_aberta_na_tela_e_le_mais_baratas_primeiro(monkeypatch):
+    import threading
+
+    import gdz_monitor.services.market.vendor_shop as vs
+
+    monkeypatch.setattr(vs, "_recent_shops", {})
+    ordem, liberar = [], threading.Event()
+
+    def tela(vid, **_):
+        ordem.append(("tela", vid))
+        liberar.wait(5)
+        return {"ok": True, "items": []}
+
+    monkeypatch.setattr(vs, "fetch_vendor_shop", tela)
+    t = threading.Thread(target=vs.fetch_vendor_shop_for_view, args=(99,))
+    t.start()
+    while not ordem:
+        pass
+    stores = [{"vendor_id": 1, "price": 50.0}, {"vendor_id": 2, "price": 10.0}]
+    g = threading.Thread(target=annotate_stores_with_grade, args=(470176, stores),
+                         kwargs={"fetch_shop_fn": lambda vid: ordem.append(("grade", vid)) or {}, "max_workers": 1})
+    g.start()
+    g.join(0.3)
+    assert ordem == [("tela", 99)]  # grade parada enquanto a loja da tela carrega
+    liberar.set()
+    t.join(5)
+    g.join(5)
+    assert ordem == [("tela", 99), ("grade", 2), ("grade", 1)]
