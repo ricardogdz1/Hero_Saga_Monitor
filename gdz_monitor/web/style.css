@@ -1934,7 +1934,7 @@ kbd { font-size: 11px; color: var(--text3); border: 1px solid var(--panel-brd); 
   background: linear-gradient(90deg, var(--purple), #34d399); transition: width 0.3s var(--ease);
 }
 .ms-progress-label { font-size: 11.5px; color: var(--text3); margin-top: 6px; }
-.ms-items { display: flex; flex-direction: column; gap: 5px; max-height: 196px; overflow-y: auto; }
+.ms-items { display: flex; flex-direction: column; gap: 5px; max-height: 420px; overflow-y: auto; }
 .ms-item {
   display: flex; align-items: center; gap: 8px; padding: 6px 9px;
   font-size: 12px; border-radius: 9px;

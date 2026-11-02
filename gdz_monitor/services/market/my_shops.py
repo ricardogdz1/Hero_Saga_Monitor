@@ -166,12 +166,15 @@ def diff_shop(baseline: dict, current: dict, *, costs: dict | None = None) -> di
     sold_total = sum(r["sold_qty"] for r in rows)
     remaining_total = sum(r["current_qty"] for r in rows)
     revenue_total = sum(r["revenue"] for r in rows)
+    # valor do que ainda está à venda na loja (estoque atual × preço unitário)
+    stock_value = sum(r["current_qty"] * r["unit_price"] for r in rows)
     cost_total = sum(r["cost_spent"] for r in rows if r["cost_spent"] is not None)
     totals = {
         "initial_qty": initial_total,
         "current_qty": remaining_total,
         "sold_qty": sold_total,
         "revenue": revenue_total,
+        "stock_value": stock_value,
         "cost_spent": cost_total,
         "profit": revenue_total - cost_total,
         "pct_sold": (sold_total / initial_total) if initial_total > 0 else 0.0,

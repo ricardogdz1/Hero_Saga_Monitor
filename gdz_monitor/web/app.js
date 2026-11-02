@@ -3935,18 +3935,14 @@ function renderMyShops() {
     <div class="home-toolbar">
       <div class="home-toolbar-left">
         <div class="home-catalog-field search-accent myshops-add-field">
-          <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M3 9h18M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <input id="myshops-ref-input" type="text" placeholder="Cole o link ou ID da loja (viewshop)…" autocomplete="off" title="Link ...action=viewshop&id=NNN ou só o número" />
-          <button type="button" id="myshops-add-btn" class="btn-catalog-go" title="Monitorar loja pelo link/ID">
-            <span class="btn-catalog-label">Monitorar loja</span>
+          <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="myshops-item-input" type="text" placeholder="Localizar item que sua loja vende (nome ou ID)…" autocomplete="off" title="Pesquise um item da sua loja e clique em Monitorar na sua loja" />
+          <button type="button" id="myshops-locate" class="btn-catalog-go" title="Localizar a loja pelo item que ela vende">
+            <span class="btn-catalog-label">Localizar item</span>
           </button>
         </div>
       </div>
       <div class="home-toolbar-right">
-        <button id="myshops-locate" class="btn-refresh" title="Não sabe o link? Localize a loja pesquisando um item que ela vende">
-          <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <span>Localizar por item</span>
-        </button>
         <button id="myshops-refresh" class="btn-refresh" title="Atualizar todas as lojas monitoradas">
           <svg viewBox="0 0 24 24" class="refresh-ic"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Atualizar tudo</span>
@@ -3956,11 +3952,12 @@ function renderMyShops() {
 
   view().innerHTML = `<div class="myshops-wrap"><div class="drawer-state"><div class="spinner"></div>Carregando lojas…</div></div>`;
 
-  document.getElementById("myshops-add-btn").addEventListener("click", myShopsAddFromInput);
-  document.getElementById("myshops-ref-input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") myShopsAddFromInput();
+  const itemInput = document.getElementById("myshops-item-input");
+  const locate = () => openMyShopsLocateModal(itemInput.value);
+  document.getElementById("myshops-locate").addEventListener("click", locate);
+  itemInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") locate();
   });
-  document.getElementById("myshops-locate").addEventListener("click", openMyShopsLocateModal);
   document.getElementById("myshops-refresh").addEventListener("click", () => myShopsRefresh(null));
 
   loadMyShops();
@@ -4000,17 +3997,17 @@ function renderMyShopsList() {
       <div class="myshops-empty">
         <h3>Nenhuma loja monitorada ainda</h3>
         <p>Deixe um personagem em autotrade no jogo e registre a loja aqui para acompanhar as vendas.</p>
-        <p>Como o site não permite pesquisar por nome de jogador, há dois caminhos:</p>
+        <p>Como o site não permite pesquisar por nome de jogador, a loja é encontrada pelo que ela vende:</p>
         <ol>
-          <li><strong>Localizar por item</strong> — pesquise um item que a sua loja está vendendo, abra a lista de lojas e clique em <em>Monitorar</em> na sua.</li>
-          <li><strong>Link direto</strong> — cole o link da loja (<code>…viewshop&amp;id=NNN</code>) ou só o ID no campo acima.</li>
+          <li>Digite no campo <strong>Localizar item</strong> o nome (ou ID) de um item que a sua loja está vendendo.</li>
+          <li>Escolha o item, abra a lista de lojas e clique em <em>Monitorar</em> na sua.</li>
         </ol>
         <button type="button" class="btn-refresh" id="myshops-empty-locate">
           <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span>Localizar minha loja por item</span>
         </button>
       </div>`;
-    document.getElementById("myshops-empty-locate")?.addEventListener("click", openMyShopsLocateModal);
+    document.getElementById("myshops-empty-locate")?.addEventListener("click", () => openMyShopsLocateModal());
     return;
   }
 
@@ -4095,6 +4092,7 @@ function myShopCardHtml(s) {
       <div class="ms-stats">
         <div class="ms-stat"><span>Arrecadado</span><strong style="color:var(--${s.currency})">${fmtCur(s.currency, t.revenue || 0)}</strong></div>
         <div class="ms-stat"><span>Falta vender</span><strong>${t.current_qty || 0} un.</strong></div>
+        <div class="ms-stat" title="Soma de quantidade × preço de tudo que ainda está à venda na loja"><span>Valor à venda</span><strong style="color:var(--${s.currency})">${fmtCur(s.currency, t.stock_value || 0)}</strong></div>
         ${profitLine}
       </div>
       ${restock}
@@ -4108,33 +4106,6 @@ function myShopCardHtml(s) {
         </div>
       </div>
     </article>`;
-}
-
-async function myShopsAddFromInput() {
-  const input = document.getElementById("myshops-ref-input");
-  const btn = document.getElementById("myshops-add-btn");
-  const ref = (input?.value || "").trim();
-  if (!ref) {
-    toast("Cole o link da loja (viewshop) ou o ID.");
-    return;
-  }
-  if (btn) btn.disabled = true;
-  try {
-    const res = await window.pywebview.api.my_shops_add(ref);
-    if (handleApiAuth(res)) return;
-    if (!res.ok) {
-      toast(res.error || "Não foi possível monitorar a loja.");
-      return;
-    }
-    MYSHOPS = res.shops || [];
-    if (input) input.value = "";
-    toast("Loja monitorada! Baseline do estoque registrado.");
-    renderMyShopsList();
-  } catch (err) {
-    toast("Erro: " + String(err));
-  } finally {
-    if (btn) btn.disabled = false;
-  }
 }
 
 async function myShopsAddVendor(vendorId) {
@@ -4351,14 +4322,16 @@ function renderMyShopDetailModal(modal, res) {
 }
 
 // Localizar a própria loja pesquisando um item que ela vende
-function openMyShopsLocateModal() {
+function openMyShopsLocateModal(query = "") {
   const stack = vendorShopStack();
   if (!stack) return;
   const modal = document.createElement("div");
   modal.className = "vendor-shop-modal myshops-locate-modal";
   stack.appendChild(modal);
   syncVendorShopLayer();
-  renderMyShopsLocateSearch(modal);
+  const q = String(query || "").trim();
+  renderMyShopsLocateSearch(modal, q);
+  if (q) myShopsLocateSearch(modal, q);
 }
 
 function renderMyShopsLocateSearch(modal, query = "") {

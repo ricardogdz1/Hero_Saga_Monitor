@@ -166,10 +166,24 @@ class TestDiffShop:
         assert vendida["revenue"] == 900000.0
         assert restante["sold_qty"] == 0
 
+    def test_valor_total_em_estoque(self):
+        base = snapshot_from_shop(loja([
+            linha(qtd=10, preco="1.000"),
+            linha(item_id=502, nome="Elu", qtd=3, preco="50.000"),
+        ]))
+        atual = snapshot_from_shop(loja([
+            linha(qtd=4, preco="1.000"),
+            linha(item_id=502, nome="Elu", qtd=3, preco="50.000"),
+        ]))
+        d = diff_shop(base, atual)
+        # o que ainda está à venda: 4×1.000 + 3×50.000 (vendidos não entram)
+        assert d["totals"]["stock_value"] == 154000.0
+
     def test_baseline_vazio(self):
         d = diff_shop({}, {})
         assert d["rows"] == []
         assert d["totals"]["pct_sold"] == 0.0
+        assert d["totals"]["stock_value"] == 0
 
 
 class TestShopSummary:
