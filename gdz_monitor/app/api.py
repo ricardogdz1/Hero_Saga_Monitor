@@ -74,6 +74,9 @@ def _catch_herosaga_auth(method):
     return wrapper
 
 _PRICE_KEYS = ("zeny", "rmt", "hero_points")
+# Lojas do último item aberto no detalhe — a grade é buscada depois sem refazer a página do item.
+# "current" = último item pedido (marcado antes da rede, para não perder corrida com o anterior).
+_DETAIL_STORES: dict = {"current": None, "stores": {}}
 _GENERIC_ITEM_NAME = re.compile(r"^item \d+$", re.IGNORECASE)
 
 
@@ -456,8 +459,12 @@ class Api:
         }
 
     @_catch_herosaga_auth
-    def get_item_detail(self, item_id) -> dict:
-        """Lojas ao vivo + menores preços de um item monitorado (para o painel de detalhe)."""
+    def get_item_detail(self, item_id, with_grades=True) -> dict:
+        """Lojas ao vivo + menores preços de um item monitorado (para o painel de detalhe).
+
+        ``with_grades=False`` responde sem abrir as lojas (viewshop) — o painel
+        mostra os preços na hora e pede a grade depois via ``get_item_store_grades``.
+        """
         data = load_data()
         monitored = list(data.get("monitored") or [])
         entry = next((m for m in monitored if str(m.get("id")) == str(item_id)), None)
@@ -469,6 +476,7 @@ class Api:
         except (TypeError, ValueError):
             return {"ok": False, "error": "ID inválido", "id": item_id}
 
+        _DETAIL_STORES["current"] = iid
         try:
             stores, meta = get_stores_from_item_page(iid, name, force_refresh=True)
         except Exception as exc:  # noqa: BLE001 — POC: superfície de erro vai para a UI
@@ -476,8 +484,9 @@ class Api:
 
         stores = stores or []
         meta = meta or {}
+        _DETAIL_STORES["stores"] = {iid: [dict(s) for s in stores]}
         # A descrição nem sempre cita a grade: toda loja é conferida no viewshop.
-        if stores:
+        if stores and with_grades:
             try:
                 annotate_stores_with_grade(iid, stores)
             except HerosagaAuthRequired:
@@ -505,6 +514,30 @@ class Api:
             "weight": str(meta.get("item_weight") or "").strip(),
             "monitored": iid in {_as_int(m.get("id")) for m in monitored},
         }
+
+    @_catch_herosaga_auth
+    def get_item_store_grades(self, item_id) -> dict:
+        """Lojas do último ``get_item_detail`` com a grade (D…SS) conferida no viewshop."""
+        try:
+            iid = int(item_id)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "ID inválido", "id": item_id}
+        stores = [dict(s) for s in _DETAIL_STORES["stores"].get(iid) or []]
+        if not stores:
+            try:
+                stores, _meta = get_stores_from_item_page(iid, "", force_refresh=False)
+            except Exception as exc:  # noqa: BLE001
+                return {"ok": False, "error": str(exc), "id": iid}
+            stores = stores or []
+        if stores:
+            # Outro item aberto no detalhe: para de abrir lojas deste e libera o site.
+            annotate_stores_with_grade(
+                iid, stores, cancelled=lambda: _DETAIL_STORES["current"] not in (None, iid)
+            )
+        payload_stores = sorted(
+            (_store_payload(s) for s in stores), key=lambda x: x["price"] or float("inf")
+        )
+        return {"ok": True, "id": iid, "stores": payload_stores}
 
     @_catch_herosaga_auth
     def get_vendor_shop(self, vendor_id) -> dict:

@@ -459,7 +459,7 @@ async function addItemToMonitor(item, btn, category) {
     const categoryName = category || defaultMonitorCategory();
     let payload = { ...item, category: categoryName };
     try {
-      const d = await window.pywebview.api.get_item_detail(item.id);
+      const d = await window.pywebview.api.get_item_detail(item.id, false);
       if (handleApiAuth(d)) {
         applyMonitorButtonState(btn, false);
         return;
@@ -5365,7 +5365,7 @@ async function openDetail(item) {
 
 async function loadDetailStores(item, reqId) {
   try {
-    const d = await window.pywebview.api.get_item_detail(item.id);
+    const d = await window.pywebview.api.get_item_detail(item.id, false);
     if (reqId !== currentDrawerId()) return;
     if (handleApiAuth(d)) return;
     const storesEl = document.getElementById("d-stores");
@@ -5383,25 +5383,41 @@ async function loadDetailStores(item, reqId) {
       storesEl.innerHTML = '<div class="drawer-state">Nenhuma loja online neste momento.</div>';
       return;
     }
-    storesEl.innerHTML = d.stores.map((s, i) => {
-      const cur = CURRENCY[s.currency] || CURRENCY.zeny;
-      const ref = s.refinement > 0 ? `<span class="refine-badge">+${s.refinement}</span>` : "";
-      const extra = [s.quantity > 1 ? `${s.quantity}x` : "", s.cards > 0 ? "com carta" : ""].filter(Boolean).join(" · ");
-      const clickable = s.vendor_id ? " store-row-clickable" : "";
-      const vendorAttr = s.vendor_id
-        ? ` data-vendor-id="${s.vendor_id}" data-shop="${String(s.shop || "").replace(/"/g, "&quot;")}" title="Ver loja completa"`
-        : "";
-      return `<div class="store-row${clickable}"${vendorAttr} style="animation-delay:${i * 30}ms">
-        ${ref}${gradeBadge(s.grade)}
-        <div class="shop"><div class="nm">${escapeHtml(s.shop)}</div><div class="meta">${escapeHtml(extra || "unidade")}${s.vendor_id ? " · clique para abrir loja" : ""}</div></div>
-        <div class="pr" style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</div>
-      </div>`;
-    }).join("");
-    bindVendorStoreRows(storesEl);
+    renderDetailStores(storesEl, d.stores);
+    loadDetailStoreGrades(item.id, reqId);
   } catch (err) {
     const storesEl = document.getElementById("d-stores");
     if (storesEl && reqId === currentDrawerId()) storesEl.innerHTML = `<div class="drawer-state err">Erro: ${escapeHtml(String(err))}</div>`;
   }
+}
+
+function renderDetailStores(storesEl, stores) {
+  storesEl.innerHTML = stores.map((s, i) => {
+    const cur = CURRENCY[s.currency] || CURRENCY.zeny;
+    const ref = s.refinement > 0 ? `<span class="refine-badge">+${s.refinement}</span>` : "";
+    const extra = [s.quantity > 1 ? `${s.quantity}x` : "", s.cards > 0 ? "com carta" : ""].filter(Boolean).join(" · ");
+    const clickable = s.vendor_id ? " store-row-clickable" : "";
+    const vendorAttr = s.vendor_id
+      ? ` data-vendor-id="${s.vendor_id}" data-shop="${String(s.shop || "").replace(/"/g, "&quot;")}" title="Ver loja completa"`
+      : "";
+    return `<div class="store-row${clickable}"${vendorAttr} style="animation-delay:${i * 30}ms">
+      ${ref}${gradeBadge(s.grade)}
+      <div class="shop"><div class="nm">${escapeHtml(s.shop)}</div><div class="meta">${escapeHtml(extra || "unidade")}${s.vendor_id ? " · clique para abrir loja" : ""}</div></div>
+      <div class="pr" style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</div>
+    </div>`;
+  }).join("");
+  bindVendorStoreRows(storesEl);
+}
+
+// A grade (D…SS) exige abrir cada loja no site: chega depois, sem segurar os preços.
+async function loadDetailStoreGrades(itemId, reqId) {
+  try {
+    const g = await window.pywebview.api.get_item_store_grades(itemId);
+    if (reqId !== currentDrawerId() || !g?.ok) return;
+    if (!(g.stores || []).some((s) => s.grade)) return;
+    const storesEl = document.getElementById("d-stores");
+    if (storesEl) renderDetailStores(storesEl, g.stores);
+  } catch (_) { /* sem grade não impede o detalhe */ }
 }
 
 const CUR_TAB_LABEL = { zeny: "ZENY", rmt: "RMT", hero_points: "HP" };

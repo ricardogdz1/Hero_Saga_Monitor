@@ -275,6 +275,7 @@ def annotate_stores_with_grade(
     fetch_shop_fn: Optional[Callable[[int], dict]] = None,
     max_workers: int = 6,
     max_shops: int = 40,
+    cancelled: Optional[Callable[[], bool]] = None,
 ) -> List[dict]:
     """
     Preenche ``store["grade"]`` nas lojas da página do item.
@@ -282,6 +283,7 @@ def annotate_stores_with_grade(
     A tabela «Lojas Abertas» do site não mostra a grade; ela só aparece no
     viewshop. Cada loja (``vendor_id``) é aberta uma vez e a linha é casada
     por item, refino e preço unitário. Sem grade (ou sem casamento) = "".
+    ``cancelled()`` verdadeiro faz as lojas ainda não abertas serem puladas.
     """
     from gdz_monitor.services.market.price_parse import parse_price_cell
 
@@ -303,6 +305,8 @@ def annotate_stores_with_grade(
         return stores
 
     def _load(vid: int):
+        if cancelled is not None and cancelled():
+            return vid, {}
         try:
             return vid, fetch(vid) or {}
         except Exception as exc:  # noqa: BLE001 — falha numa loja não trava as outras

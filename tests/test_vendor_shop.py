@@ -65,6 +65,17 @@ def test_annotate_casa_loja_por_refino_e_preco():
     assert [s.get("grade") for s in stores] == ["B", "SS", "", "", ""]
 
 
+def test_annotate_grade_cancelado_nao_abre_lojas():
+    abertas = []
+    stores = [{"vendor_id": 1, "refinement": 0, "price": 1.0}, {"vendor_id": 2, "refinement": 0, "price": 1.0}]
+    annotate_stores_with_grade(
+        470176, stores, fetch_shop_fn=lambda vid: abertas.append(vid) or {"ok": False},
+        cancelled=lambda: True,
+    )
+    assert abertas == []
+    assert [s.get("grade") for s in stores] == ["", ""]
+
+
 def test_my_shops_snapshot_e_diff_carregam_grade():
     shop = {"items": [{"item_id": 470176, "item_name": "Death Rune Boots", "refinement": 11,
                        "price_text": "100,000 c", "quantity": 1, "grade": "B"}]}

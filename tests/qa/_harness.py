@@ -365,6 +365,29 @@ def scenario_item_grade() -> dict:
     r.check("grade aparece no 1º clique mesmo sem 'Grade' na descrição",
             (by_shop.get("Loja A") or {}).get("grade") == "B", json.dumps(d.get("stores"), ensure_ascii=False))
 
+    # Painel rápido: preços chegam sem abrir as lojas; a grade vem depois em outra chamada.
+    abertas, paginas = [], []
+    vs.fetch_vendor_shop = lambda vid, force_refresh=False: (abertas.append(int(vid)), vitrines.get(int(vid), {"ok": False}))[1]
+
+    def _pagina(iid, name="", force_refresh=False):
+        paginas.append(iid)
+        return [dict(s) for s in lojas], dict(meta)
+
+    api_mod.get_stores_from_item_page = _pagina
+    d = r.call("get_item_detail sem grade (rápido)", lambda: api.get_item_detail(470176, False)) or {}
+    r.check("detalhe rápido não abre nenhuma loja", abertas == [], str(abertas))
+    r.check("detalhe rápido já traz preços", len(d.get("stores") or []) == 2 and bool(d.get("min_prices")))
+    g = r.call("get_item_store_grades", lambda: api.get_item_store_grades(470176)) or {}
+    by_shop = {s.get("shop"): s for s in g.get("stores") or []}
+    r.check("grade chega depois", (by_shop.get("Loja A") or {}).get("grade") == "B"
+            and (by_shop.get("Loja B") or {}).get("grade") == "", json.dumps(g.get("stores"), ensure_ascii=False))
+    r.check("grade não refaz a página do item", paginas == [470176], str(paginas))
+    # Trocou de item: a grade do anterior para de abrir lojas e não disputa o site.
+    abertas.clear()
+    r.call("get_item_detail outro item", lambda: api.get_item_detail(470177, False))
+    r.call("get_item_store_grades do item anterior", lambda: api.get_item_store_grades(470176))
+    r.check("grade do item anterior é cancelada", abertas == [], str(abertas))
+
     shop = r.call("get_vendor_shop com grade", lambda: api.get_vendor_shop(11)) or {}
     r.check("vitrine traz a grade", [i.get("grade") for i in shop.get("items") or []] == ["B"])
 
