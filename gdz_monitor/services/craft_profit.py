@@ -4,6 +4,11 @@ produto, para tudo o que a wiki ensina a obter a partir de outros itens
 (``data/craft_recipes.json``): habilidades de criação, trocas nos NPCs do Mercado
 de Trocas (moedas, materiais e Zeny → equipamentos etc.) e Reform.
 
+Venda: só anúncios do produto como sai do craft (+0, sem grade, sem carta) em
+Hero Points ou RMT — itens refinados/gradeados valem outra coisa, e o que só é
+vendido em zeny não interessa nesta aba. Custos (materiais, Zeny do NPC) podem vir
+em qualquer moeda e são convertidos pela cotação.
+
 O relatório guarda só os PREÇOS coletados (1x por dia, ou sob demanda); o lucro é
 calculado na leitura, para que ajustes do usuário (preço manual de material,
 rendimento/chance da receita) valham na hora, sem nova coleta.
@@ -19,15 +24,19 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from gdz_monitor.adapters import persistence
 from gdz_monitor.adapters.herosaga_session import HerosagaAuthRequired
 from gdz_monitor.core import resources
-from gdz_monitor.services.market.listing_history import snapshot_from_stores
+from gdz_monitor.services.market.listing_history import listing_currency, snapshot_from_stores
 
 logger = logging.getLogger(__name__)
 
 RECIPES_FILE = "craft_recipes.json"
 REPORT_MAX_AGE_HOURS = 24
 COLLECT_WORKERS = 3  # consultas simultâneas ao site na coleta (~2.500 itens)
+GRADE_CHECK_SHOPS = 3  # lojas mais baratas do produto conferidas no viewshop (grade)
+SELL_CURRENCIES = ("hero_points", "rmt")
 
 FetchStoresFn = Callable[[int, str], Tuple[List[dict], dict]]
+# Preenche ``store["grade"]`` nas lojas informadas (viewshop).
+GradeFn = Callable[[int, List[dict]], object]
 
 
 def load_recipes() -> List[dict]:
@@ -110,14 +119,33 @@ def _pos_float(v) -> Optional[float]:
     return f if f > 0 else None
 
 
+def is_base_listing(store: dict) -> bool:
+    """Anúncio do item como sai do craft: +0, sem carta e sem grade."""
+    try:
+        ref = int(float(store.get("refinement") or 0))
+        cards = int(float(store.get("cards") or 0))
+    except (TypeError, ValueError):
+        return False
+    return ref == 0 and cards == 0 and not str(store.get("grade") or "").strip()
+
+
 def market_price_from_stores(stores: List[dict]) -> dict:
     """Menor preço em zeny + concorrência (nº de anúncios e unidades); ``c`` traz o
-    resumo de cada moeda (o mercado de itens de ponta roda em Hero Points)."""
-    snap = snapshot_from_stores(stores)["c"]
+    resumo de cada moeda (o mercado de itens de ponta roda em Hero Points).
+    Só anúncios +0/sem carta/sem grade; ``x`` = quantos foram ignorados por moeda."""
+    stores = [s for s in stores or [] if _pos_float(s.get("price"))]
+    base = [s for s in stores if is_base_listing(s)]
+    snap = snapshot_from_stores(base)["c"]
+    excluded: Dict[str, int] = {}
+    for s in stores:
+        if not is_base_listing(s):
+            cur = listing_currency(s.get("sale_type"))
+            excluded[cur] = excluded.get(cur, 0) + 1
     z = snap.get("zeny") or {}
     return {
         "min": z.get("min"), "med": z.get("med"), "n": z.get("n", 0), "q": z.get("q", 0),
         "c": {cur: {"min": v["min"], "med": v["med"], "n": v["n"], "q": v["q"]} for cur, v in snap.items()},
+        "x": excluded,
     }
 
 
@@ -164,13 +192,15 @@ class _Pricer:
         self.manual = {str(k): _pos_float(v) for k, v in (config.get("manual_prices") or {}).items()}
         self.rates = {k: v["value"] for k, v in effective_rates(prices, config).items()}
 
-    def _candidates(self, iid, field: str):
+    def _candidates(self, iid, field: str, currencies=("zeny",) + RATE_CURRENCIES):
         p = self.prices.get(str(iid)) or {}
         c = p.get("c") or {}
         z = _pos_float((c.get("zeny") or {}).get(field)) or _pos_float(p.get(field))  # relatório antigo: só zeny
-        if z:
+        if z and "zeny" in currencies:
             yield z, "mercado"
         for cur in RATE_CURRENCIES:
+            if cur not in currencies:
+                continue
             v = _pos_float((c.get(cur) or {}).get(field))
             if v and self.rates.get(cur):
                 yield v * self.rates[cur], f"mercado ({self._LABEL[cur]})"
@@ -182,9 +212,32 @@ class _Pricer:
         best = min(self._candidates(iid, "min"), default=None, key=lambda x: x[0])
         return best if best else (None, "")
 
-    def median(self, iid) -> Optional[float]:
-        best = min(self._candidates(iid, "med"), default=None, key=lambda x: x[0])
+    def median(self, iid, currencies=("zeny",) + RATE_CURRENCIES) -> Optional[float]:
+        best = min(self._candidates(iid, "med", currencies), default=None, key=lambda x: x[0])
         return best[0] if best else None
+
+    def sell_price(self, iid) -> Tuple[Optional[float], str]:
+        """Venda do produto: manual ou menor anúncio em HP/RMT (zeny não conta)."""
+        m = self.manual.get(str(iid))
+        if m:
+            return m, "manual"
+        best = min(self._candidates(iid, "min", SELL_CURRENCIES), default=None, key=lambda x: x[0])
+        return best if best else (None, "")
+
+    def sell_listings(self, iid) -> Tuple[int, int]:
+        c = (self.prices.get(str(iid)) or {}).get("c") or {}
+        return (sum(int((c.get(k) or {}).get("n") or 0) for k in SELL_CURRENCIES),
+                sum(int((c.get(k) or {}).get("q") or 0) for k in SELL_CURRENCIES))
+
+    def sell_note(self, iid) -> str:
+        """Por que o produto não tem preço de venda (para a tela)."""
+        p = self.prices.get(str(iid)) or {}
+        c, x = p.get("c") or {}, p.get("x") or {}
+        if any(x.get(k) for k in SELL_CURRENCIES):
+            return "só anúncios refinados, com grade ou carta"
+        if c.get("zeny"):
+            return "vendido só em zeny"
+        return "sem anúncio"
 
     def listings(self, iid) -> Tuple[int, int]:
         p = self.prices.get(str(iid)) or {}
@@ -195,7 +248,8 @@ class _Pricer:
 
 
 def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> List[dict]:
-    """Uma linha por receita com custo, venda e lucro (zeny)."""
+    """Uma linha por receita com custo, venda e lucro (em zeny equivalentes; a tela
+    mostra em HP/RMT). Venda só em HP/RMT, do item +0 sem grade/carta."""
     pricer = _Pricer(prices, config)
     unit_price = pricer.price
     overrides = config.get("recipes") or {}
@@ -238,8 +292,8 @@ def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> 
         batch_cost += zeny
 
         pid = int(r["product_id"])
-        sell, sell_src = unit_price(pid)
-        p_list, p_units = pricer.listings(pid)
+        sell, sell_src = pricer.sell_price(pid)
+        p_list, p_units = pricer.sell_listings(pid)
         expected_units = yld * chance
         complete = not missing and sell is not None
         cost_unit = batch_cost / expected_units if expected_units and not missing else None
@@ -260,7 +314,10 @@ def compute_rows(recipes: List[dict], prices: Dict[str, dict], config: dict) -> 
             "cost_unit": cost_unit,
             "sell_price": sell,
             "sell_source": sell_src,
-            "sell_median": pricer.median(pid),
+            "sell_median": pricer.median(pid, SELL_CURRENCIES),
+            "sell_note": "" if sell is not None else pricer.sell_note(pid),
+            "product_excluded": sum(int(v or 0) for k, v in ((prices.get(str(pid)) or {}).get("x") or {}).items()
+                                    if k in SELL_CURRENCIES),
             "product_listings": p_list,
             "product_on_sale": p_units,
             "profit_unit": profit_unit,
@@ -279,10 +336,14 @@ def collect_prices(
     progress: Optional[Callable[[int, int], None]] = None,
     should_stop: Optional[Callable[[], bool]] = None,
     extra_names: Optional[Dict[int, str]] = None,
+    grade_fn: Optional[GradeFn] = None,
 ) -> Dict[str, dict]:
     """Consulta as lojas de todos os produtos e materiais (cada consulta também
-    alimenta o histórico de anúncios)."""
+    alimenta o histórico de anúncios). Produtos com anúncio +0 em HP/RMT têm as
+    lojas mais baratas conferidas no viewshop (``grade_fn``): a página do item não
+    mostra a grade, e um equipamento gradeado não serve de preço do craft."""
     names = item_names(recipes)
+    products = {int(r["product_id"]) for r in recipes}
     for iid, nm in (extra_names or {}).items():
         names.setdefault(int(iid), nm)
     ids = sorted(names)
@@ -295,7 +356,21 @@ def collect_prices(
             return
         try:
             stores, meta = fetch_stores(iid, names.get(iid, ""))
-            entry = {**market_price_from_stores(stores or []), "ok": True}
+            stores = list(stores or [])
+            graded = False
+            if grade_fn and iid in products:
+                sell = sorted((s for s in stores if is_base_listing(s) and _pos_float(s.get("price"))
+                               and listing_currency(s.get("sale_type")) in SELL_CURRENCIES),
+                              key=lambda s: float(s["price"]))
+                if sell:
+                    try:
+                        grade_fn(iid, sell)
+                        graded = True
+                    except HerosagaAuthRequired:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 — sem grade, usa o anúncio como está
+                        logger.debug("Craft: falha ao conferir grade do item %s: %s", iid, exc)
+            entry = {**market_price_from_stores(stores), "ok": True, "g": graded}
             title = str((meta or {}).get("item_card_title") or "").strip()
             if title:
                 entry["name"] = title
@@ -329,8 +404,9 @@ def report_is_stale(report: dict, now: Optional[datetime] = None, max_age_hours:
 class CraftRunner:
     """Executa a coleta em segundo plano (1 por vez) e agenda a diária."""
 
-    def __init__(self, fetch_stores: FetchStoresFn) -> None:
+    def __init__(self, fetch_stores: FetchStoresFn, grade_fn: Optional[GradeFn] = None) -> None:
         self._fetch = fetch_stores
+        self._grade = grade_fn
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
         self._timer: Optional[threading.Timer] = None
@@ -364,7 +440,7 @@ class CraftRunner:
         try:
             recipes = load_recipes()
             prices = collect_prices(recipes, self._fetch, progress=self._progress,
-                                    extra_names=grade_item_names(load_grade_steps()))
+                                    extra_names=grade_item_names(load_grade_steps()), grade_fn=self._grade)
             persistence.save_craft_report({
                 "generated_at": datetime.now().isoformat(timespec="seconds"),
                 "prices": prices,
@@ -413,9 +489,9 @@ _runner: Optional[CraftRunner] = None
 _runner_lock = threading.Lock()
 
 
-def get_craft_runner(fetch_stores: FetchStoresFn) -> CraftRunner:
+def get_craft_runner(fetch_stores: FetchStoresFn, grade_fn: Optional[GradeFn] = None) -> CraftRunner:
     global _runner
     with _runner_lock:
         if _runner is None:
-            _runner = CraftRunner(fetch_stores)
+            _runner = CraftRunner(fetch_stores, grade_fn)
         return _runner

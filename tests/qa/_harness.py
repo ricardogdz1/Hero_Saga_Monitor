@@ -451,10 +451,28 @@ def scenario_listings_and_craft() -> dict:
     def lojas(iid, name="", force_refresh=False):
         consultados.append(iid)
         p = precos.get(int(iid))
+        if int(iid) == 12114:
+            # Produto: vendido em HP (cotação 1 HP = 1000 Z). O +7 e o gradeado (loja 77,
+            # mais baratos) não podem virar o preço do item que sai do craft.
+            return [
+                {"price": 1, "sale_type": "hero_points", "quantity": 1, "refinement": 7},
+                {"price": 2, "sale_type": "hero_points", "quantity": 1, "vendor_id": 77},
+                {"price": 5, "sale_type": "hero_points", "quantity": 2, "vendor_id": 78},
+                {"price": 3000, "sale_type": "zeny", "quantity": 1},
+            ], {"item_card_title": "Conversor de Fogo"}
         return ([{"price": p, "sale_type": "zeny", "quantity": 3}] if p else []), {"item_card_title": f"Nome {iid}"}
 
+    def grade_lojas(iid, stores):
+        conferidas.append(iid)
+        for s in stores:
+            s["grade"] = "A" if s.get("vendor_id") == 77 else ""
+
+    conferidas = []
     api_mod.get_stores_from_item_page = lojas
+    api._craft._grade = grade_lojas
+    r.call("cotação de HP para o teste", lambda: api.set_craft_rate("hero_points", 1000))
     api._craft.run_sync()
+    r.check("grade conferida só nos produtos com anúncio em HP/RMT", conferidas == [12114], str(conferidas))
     r.check("coleta consulta produtos e materiais", {12114, 990, 7433} <= set(consultados), str(len(consultados)))
     rep = r.call("get_craft_report após coleta", api.get_craft_report) or {}
     r.check("relatório datado e atual", bool(rep.get("generated_at")) and rep.get("stale") is False)
@@ -463,13 +481,19 @@ def scenario_listings_and_craft() -> dict:
     # 1 Sangue Escarlate (1000) + 1 Pergaminho (500) = 1500 → vende 5000: lucro 3500
     r.check("lucro do Conversor de Fogo", row.get("profit_unit") == 3500 and row.get("complete") is True,
             json.dumps(row, ensure_ascii=False)[:400])
+    r.check("venda = item +0 sem grade, em HP", row.get("sell_price") == 5000 and row.get("sell_source") == "mercado (HP)"
+            and row.get("product_listings") == 1 and row.get("product_excluded") == 2,
+            json.dumps({k: row.get(k) for k in ("sell_price", "sell_source", "product_listings", "product_excluded")}))
     r.check("receitas completas vêm antes", (rep.get("rows") or [{}])[0].get("complete") is True)
+    r.check("coleta nova não é marcada como antiga", rep.get("old_report") is False)
     trow = next((x for x in rep.get("rows") or [] if x.get("key") == craft_profit.recipe_key(troca)), {})
     custo = sum(10 * i["qty"] for i in troca["ingredients"]) + troca["zeny"]
     r.check("troca em NPC: Zeny entra no custo", trow.get("batch_cost") == custo and trow.get("source") == "Troca NPC",
             json.dumps({k: trow.get(k) for k in ("batch_cost", "zeny", "source")}))
     r.check("troca em NPC: nome vem da página do item", trow.get("product_name") == f"Nome {troca['product_id']}",
             str(trow.get("product_name")))
+    r.check("produto vendido só em zeny não tem lucro", trow.get("sell_price") is None
+            and trow.get("sell_note") == "vendido só em zeny", str(trow.get("sell_note")))
     r.check("receitas de criação, troca, Reform e episódios/instâncias",
             {"Criação", "Troca NPC", "Reform", "Episódios e instâncias"} <= {x.get("source") for x in rep.get("rows") or []})
     grade = rep.get("grade") or []

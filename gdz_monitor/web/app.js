@@ -5865,31 +5865,51 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ── Lucro por Craft ────────────────────────────────────────
-let CRAFT = { rows: [], filter: "", source: "", skill: "", onlyProfit: false, open: null, sort: "profit_batch", limit: 150, unit: "zeny", rates: {} };
-const CRAFT_PAGE = 150;
-const CRAFT_SOURCES = ["Criação", "Troca NPC", "Reform", "Episódios e instâncias"];
+// O backend devolve valores em zeny equivalentes; a tela mostra em HP ou RMT (as
+// moedas que importam no mercado de ponta), convertendo pela cotação.
+let CRAFT = { rows: [], grade: [], rates: {}, filter: "", source: "", skill: "", showAll: false, open: null, sort: "profit_unit", limit: 100, unit: "hero_points" };
+const CRAFT_PAGE = 100;
 const CRAFT_GRADE = "grade";
+const CRAFT_SOURCES = [
+  ["", "Todas"],
+  ["Criação", "Criação"],
+  ["Troca NPC", "Trocas NPC"],
+  ["Reform", "Reform"],
+  ["Episódios e instâncias", "Episódios"],
+  [CRAFT_GRADE, "Grade (gemas Éter)"],
+];
+const CRAFT_UNITS = { hero_points: "HP", rmt: "RMT" };
 let _craftPollTimer = null;
 
 const CRAFT_SORTS = {
-  profit_batch: { label: "Lucro por lote", get: (r) => r.profit_batch },
-  profit_unit: { label: "Lucro por unidade", get: (r) => r.profit_unit },
-  margin: { label: "Margem %", get: (r) => r.margin },
+  profit_unit: { label: "Maior lucro por item", get: (r) => r.profit_unit },
+  margin: { label: "Maior margem %", get: (r) => r.margin },
+  profit_batch: { label: "Maior lucro por tentativa", get: (r) => r.profit_batch },
+  listings: { label: "Mais anúncios (mais fácil vender)", get: (r) => (r.sell_price == null ? null : r.product_listings) },
 };
 
-// Valores vêm em zeny; com "Mostrar em HP" converte pela cotação (manual ou estimada).
-function fmtZ(v) {
-  if (v == null) return "—";
-  const hp = CRAFT.rates?.hero_points?.value;
-  if (CRAFT.unit === "hero_points" && hp) return `${full(Math.round(Number(v) / hp))} HP`;
-  return `${full(Math.round(Number(v)))} Z`;
+function craftRate() {
+  const r = CRAFT.rates?.[CRAFT.unit]?.value;
+  return r ? { rate: r, label: CRAFT_UNITS[CRAFT.unit] } : { rate: 1, label: "Z" };
 }
 
-function craftSourceLabel(src, listings, units) {
-  if (src === "manual") return "preço manual";
-  if (!src) return "sem anúncio";
-  const cur = src.match(/\((HP|RMT)\)/);
-  return `${listings} anúncio${listings === 1 ? "" : "s"} · ${units} un.${cur ? ` · convertido de ${cur[1]}` : ""}`;
+// zeny equivalentes → texto na moeda escolhida
+function fmtC(v, signed = false) {
+  if (v == null) return "—";
+  const { rate, label } = craftRate();
+  const n = Number(v) / rate;
+  const digits = label === "RMT" ? (Math.abs(n) < 10 ? 2 : 1) : 0;
+  const txt = Math.abs(n).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  const sign = n < 0 ? "−" : (signed && n > 0 ? "+" : "");
+  return `${sign}${txt} ${label}`;
+}
+
+// valor digitado na moeda da tela → zeny equivalentes (o que o backend guarda)
+function craftToZeny(v) { return v === "" || v == null ? null : Number(v) * craftRate().rate; }
+function craftFromZeny(v) {
+  if (v == null) return "";
+  const n = Number(v) / craftRate().rate;
+  return CRAFT.unit === "rmt" ? Number(n.toFixed(2)) : Math.round(n);
 }
 
 function craftAgeLabel(iso) {
@@ -5901,16 +5921,22 @@ function craftAgeLabel(iso) {
   return h < 1 ? `atualizado há ${Math.max(1, Math.round(h * 60))} min (${when})` : `atualizado em ${when}`;
 }
 
+function craftCurrencyOf(src) {
+  if (src === "manual") return "preço manual";
+  const m = String(src || "").match(/\((HP|RMT)\)/);
+  return m ? m[1] : (src ? "Zeny" : "");
+}
+
 async function renderCraft() {
   head().innerHTML = `
     <div class="ph-title">
       <h2>Lucro por Craft</h2>
-      <p id="cf-sub">Custo (materiais + Zeny) × preço de venda (menor anúncio em zeny). Coleta automática 1x por dia.</p>
+      <p id="cf-sub">Quanto custa fazer × por quanto o item +0 vende em HP/RMT.</p>
     </div>
     <div class="ph-actions">
       <div class="search">
         <svg viewBox="0 0 24 24" class="search-ic"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="cf-search" type="text" placeholder="Filtrar receita ou material…" autocomplete="off" value="${escapeHtml(CRAFT.filter)}" />
+        <input id="cf-search" type="text" placeholder="Buscar item ou material…" autocomplete="off" value="${escapeHtml(CRAFT.filter)}" />
       </div>
       <button id="cf-run" class="lbtn ghost" type="button" title="Consultar agora as lojas de todos os produtos e materiais">Atualizar agora</button>
       <div class="count-pill"><span id="cf-status">…</span></div>
@@ -5944,11 +5970,15 @@ function applyCraftData(d) {
   CRAFT.grade = d.grade || [];
   CRAFT.rates = d.rates || {};
   CRAFT.generatedAt = d.generated_at || "";
+  CRAFT.oldReport = !!d.old_report;
   CRAFT.recipeCount = d.recipe_count || CRAFT.rows.length;
+  if (!CRAFT.rates[CRAFT.unit]?.value) CRAFT.unit = Object.keys(CRAFT_UNITS).find((u) => CRAFT.rates[u]?.value) || "hero_points";
   updateCraftStatus(d.status || {});
   drawCraft();
   if (d.status && d.status.running) pollCraftStatus();
 }
+
+function craftIsProfitable(r) { return r.complete && r.profit_unit > 0; }
 
 function updateCraftStatus(st) {
   const btn = document.getElementById("cf-run");
@@ -5956,14 +5986,14 @@ function updateCraftStatus(st) {
     setStatus("cf-status", st.total ? `coletando ${st.done}/${st.total}` : "coletando…");
     if (btn) { btn.disabled = true; btn.textContent = "Coletando…"; }
   } else {
-    const n = CRAFT.rows.filter((r) => r.complete && r.profit_batch > 0).length;
+    const n = CRAFT.rows.filter(craftIsProfitable).length;
     setStatus("cf-status", CRAFT.generatedAt ? `${n} com lucro` : "sem dados");
     if (btn) { btn.disabled = false; btn.textContent = "Atualizar agora"; }
   }
   const sub = document.getElementById("cf-sub");
   if (sub) {
     const err = st.error ? ` · última coleta falhou: ${st.error}` : "";
-    sub.textContent = `${CRAFT.recipeCount || 0} receitas da wiki (criação, trocas em NPC, Reform, episódios e instâncias) + custos de grade · ${craftAgeLabel(CRAFT.generatedAt)} · coleta automática 1x por dia${err}`;
+    sub.textContent = `Custo para fazer × venda do item +0 (sem refino, grade ou carta) em HP/RMT · ${craftAgeLabel(CRAFT.generatedAt)} · coleta automática 1x por dia${err}`;
   }
 }
 
@@ -5999,11 +6029,11 @@ function pollCraftStatus() {
 
 function craftFilteredRows() {
   const term = CRAFT.filter.trim().toLowerCase();
-  const sortGet = (CRAFT_SORTS[CRAFT.sort] || CRAFT_SORTS.profit_batch).get;
+  const sortGet = (CRAFT_SORTS[CRAFT.sort] || CRAFT_SORTS.profit_unit).get;
   return CRAFT.rows
     .filter((r) => !CRAFT.source || r.source === CRAFT.source)
     .filter((r) => !CRAFT.skill || r.skill === CRAFT.skill)
-    .filter((r) => !CRAFT.onlyProfit || (r.complete && r.profit_batch > 0))
+    .filter((r) => CRAFT.showAll || craftIsProfitable(r))
     .filter((r) => !term
       || r.product_name.toLowerCase().includes(term)
       || String(r.product_id) === term
@@ -6018,64 +6048,83 @@ function craftFilteredRows() {
     });
 }
 
+function craftSeg(id, items, current) {
+  return `<div class="cf-seg" id="${id}">${items.map(([v, label]) =>
+    `<button type="button" data-v="${escapeHtml(v)}"${v === current ? ' class="on"' : ""}>${escapeHtml(label)}</button>`).join("")}</div>`;
+}
+
+function craftRatesSummary() {
+  const hp = CRAFT.rates?.hero_points?.value, rmt = CRAFT.rates?.rmt?.value;
+  const parts = [];
+  if (hp) parts.push(`1 HP ≈ ${full(Math.round(hp))} Z`);
+  if (hp && rmt) parts.push(`1 RMT ≈ ${full(Math.round(rmt / hp))} HP`);
+  return parts.length ? parts.join(" · ") : "sem cotação";
+}
+
 function drawCraft() {
   if (CURRENT !== "craft") return;
+  const isGrade = CRAFT.source === CRAFT_GRADE;
   const skills = [...new Set(CRAFT.rows.filter((r) => !CRAFT.source || r.source === CRAFT.source).map((r) => r.skill))]
-    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    .filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
   if (CRAFT.skill && !skills.includes(CRAFT.skill)) CRAFT.skill = "";
-  const allRows = craftFilteredRows();
+  const allRows = isGrade ? [] : craftFilteredRows();
   const rows = allRows.slice(0, CRAFT.limit);
   const noData = !CRAFT.generatedAt;
-  const toolbar = `
-    <div class="cf-toolbar">
-      <select id="cf-source" class="cf-select" title="Origem da receita">
-        <option value="">Criação, trocas e Reform</option>
-        ${CRAFT_SOURCES.map((s) => `<option value="${escapeHtml(s)}"${s === CRAFT.source ? " selected" : ""}>${escapeHtml(s)}</option>`).join("")}
-        <option value="${CRAFT_GRADE}"${CRAFT.source === CRAFT_GRADE ? " selected" : ""}>Grade (@gradear) — gemas Éter</option>
-      </select>
+  const unitItems = Object.entries(CRAFT_UNITS).filter(([u]) => CRAFT.rates?.[u]?.value);
+
+  const bar = `
+    <div class="cf-bar">
+      ${craftSeg("cf-src", CRAFT_SOURCES, CRAFT.source)}
+      ${unitItems.length ? `<div class="cf-unit"><span>Valores em</span>${craftSeg("cf-cur", unitItems, CRAFT.unit)}</div>` : ""}
+    </div>
+    ${isGrade ? "" : `<div class="cf-bar cf-bar2">
       <select id="cf-skill" class="cf-select" title="Habilidade ou NPC">
         <option value="">${CRAFT.source === "Troca NPC" ? "Todos os NPCs" : "Todas as habilidades / NPCs"}</option>
         ${skills.map((s) => `<option value="${escapeHtml(s)}"${s === CRAFT.skill ? " selected" : ""}>${escapeHtml(s)}</option>`).join("")}
       </select>
-      <select id="cf-sort" class="cf-select" title="Ordenar por">
-        ${Object.entries(CRAFT_SORTS).map(([k, v]) => `<option value="${k}"${k === CRAFT.sort ? " selected" : ""}>Ordenar: ${v.label}</option>`).join("")}
+      <select id="cf-sort" class="cf-select" title="Ordenar">
+        ${Object.entries(CRAFT_SORTS).map(([k, v]) => `<option value="${k}"${k === CRAFT.sort ? " selected" : ""}>${v.label}</option>`).join("")}
       </select>
-      <label class="cf-check"><input type="checkbox" id="cf-only"${CRAFT.onlyProfit ? " checked" : ""}> Só com lucro</label>
-      ${craftRateInput("hero_points", "HP")}
-      ${craftRateInput("rmt", "RMT")}
-      <select id="cf-unit" class="cf-select" title="Moeda de exibição">
-        <option value="zeny"${CRAFT.unit === "zeny" ? " selected" : ""}>Mostrar em Zeny</option>
-        <option value="hero_points"${CRAFT.unit === "hero_points" ? " selected" : ""}${CRAFT.rates?.hero_points?.value ? "" : " disabled"}>Mostrar em Hero Points</option>
-      </select>
-      <span class="cf-hint">Preços: menor anúncio (itens sem refino/carta) em zeny ou em HP/RMT convertidos pela cotação — gemas Éter, Aetherium e tickets são negociados em HP. Moedas de troca sem anúncio: informe em "preço manual" ao abrir a receita.</span>
-    </div>`;
-  const empty = noData
-    ? `<div class="sp-state">Ainda não há preços coletados. Clique em <b>Atualizar agora</b> — a coleta consulta as lojas de ~${CRAFT.rows.length ? new Set(CRAFT.rows.flatMap((r) => [r.product_id, ...r.ingredients.map((i) => i.id)])).size : 0} itens e leva alguns minutos.</div>`
-    : (!rows.length ? '<div class="sp-state">Nenhuma receita com esses filtros.</div>' : "");
-  const table = rows.length && !noData ? `
+      <label class="cf-check"><input type="checkbox" id="cf-all"${CRAFT.showAll ? " checked" : ""}> Mostrar também sem preço e com prejuízo</label>
+      <details class="cf-rates"${CRAFT.ratesOpen ? " open" : ""}>
+        <summary>Cotação: ${escapeHtml(craftRatesSummary())}</summary>
+        <div class="cf-rates-body">
+          ${craftRateInput("hero_points", "HP")}
+          ${craftRateInput("rmt", "RMT")}
+          <span class="cf-sub">Usada para converter custos em zeny (materiais, taxa do NPC) e comparar HP com RMT. Vazio = estimar pelo mercado.</span>
+        </div>
+      </details>
+    </div>`}`;
+
+  let body;
+  if (isGrade) body = craftGradeHtml();
+  else if (noData) body = `<div class="sp-state">Ainda não há preços coletados. Clique em <b>Atualizar agora</b> — a coleta consulta as lojas de todos os produtos e materiais e leva alguns minutos.</div>`;
+  else if (!rows.length) body = `<div class="sp-state">${CRAFT.showAll ? "Nenhuma receita com esses filtros." : "Nenhum craft com lucro com esses filtros. Marque <b>Mostrar também sem preço e com prejuízo</b> para ver todos."}</div>`;
+  else body = `
+    ${CRAFT.oldReport ? '<div class="cf-warn">Estes preços são de uma coleta antiga, que ainda não separava itens refinados/gradeados. Clique em <b>Atualizar agora</b> para recalcular.</div>' : ""}
     <div class="cf-table">
       <div class="cf-row cf-head">
-        <div>Produto</div><div>Custo/un</div><div>Venda/un</div><div>Lucro/un</div><div>Margem</div><div>Lucro/lote</div>
+        <div>Item</div><div>Custo para fazer</div><div>Vende por</div><div>Lucro por item</div>
       </div>
       ${rows.map(craftRowHtml).join("")}
     </div>
     <div class="cf-more">
-      <span class="cf-sub">Mostrando ${rows.length} de ${allRows.length} receitas</span>
+      <span class="cf-sub">Mostrando ${rows.length} de ${allRows.length} · clique numa linha para ver os materiais</span>
       ${allRows.length > rows.length ? '<button class="lbtn ghost" id="cf-more" type="button">Mostrar mais</button>' : ""}
-    </div>` : "";
-  const isGrade = CRAFT.source === CRAFT_GRADE;
-  view().innerHTML = `<div class="cf-page">${toolbar}${isGrade ? craftGradeHtml() : empty + table}</div>`;
-  if (isGrade) [document.getElementById("cf-skill"), document.getElementById("cf-sort"), document.getElementById("cf-only")?.closest("label")]
-    .forEach((e) => { if (e) e.style.display = "none"; });
+    </div>`;
+  view().innerHTML = `<div class="cf-page">${bar}${body}</div>`;
   bindCraftGrade();
 
   const refilter = (fn) => (e) => { fn(e); CRAFT.limit = CRAFT_PAGE; drawCraft(); };
-  document.getElementById("cf-source").addEventListener("change", refilter((e) => { CRAFT.source = e.target.value; CRAFT.skill = ""; }));
-  document.getElementById("cf-skill").addEventListener("change", refilter((e) => { CRAFT.skill = e.target.value; }));
-  document.getElementById("cf-sort").addEventListener("change", refilter((e) => { CRAFT.sort = e.target.value; }));
-  document.getElementById("cf-only").addEventListener("change", refilter((e) => { CRAFT.onlyProfit = e.target.checked; }));
+  view().querySelectorAll("#cf-src button").forEach((b) => b.addEventListener("click", refilter(() => {
+    CRAFT.source = b.dataset.v; CRAFT.skill = ""; CRAFT.open = null;
+  })));
+  view().querySelectorAll("#cf-cur button").forEach((b) => b.addEventListener("click", () => { CRAFT.unit = b.dataset.v; drawCraft(); }));
+  document.getElementById("cf-skill")?.addEventListener("change", refilter((e) => { CRAFT.skill = e.target.value; }));
+  document.getElementById("cf-sort")?.addEventListener("change", refilter((e) => { CRAFT.sort = e.target.value; }));
+  document.getElementById("cf-all")?.addEventListener("change", refilter((e) => { CRAFT.showAll = e.target.checked; }));
   document.getElementById("cf-more")?.addEventListener("click", () => { CRAFT.limit += CRAFT_PAGE; drawCraft(); });
-  document.getElementById("cf-unit").addEventListener("change", (e) => { CRAFT.unit = e.target.value; drawCraft(); });
+  view().querySelector(".cf-rates")?.addEventListener("toggle", (e) => { CRAFT.ratesOpen = e.target.open; });
   view().querySelectorAll(".cf-rate").forEach((inp) => {
     inp.addEventListener("change", async () => {
       const d = await window.pywebview.api.set_craft_rate(inp.dataset.cur, inp.value === "" ? null : Number(inp.value));
@@ -6101,27 +6150,26 @@ function craftGradeHtml() {
     group = r.group;
     const gem = r.gem_price == null
       ? '<span class="cf-na">sem anúncio</span>'
-      : `${fmtZ(r.gem_price)}<div class="cf-sub">${craftSourceLabel(r.gem_source, r.gem_listings, "?").replace(" · ? un.", "")}</div>`;
+      : `${fmtC(r.gem_price)}<div class="cf-sub">${r.gem_source === "manual" ? "preço manual" : `${r.gem_listings} anúncio${r.gem_listings === 1 ? "" : "s"}`}</div>`;
     const risk = r.breaks
-      ? `<div class="cf-neg cf-sub">quebra: ~${(r.expected_breaks || 0).toFixed(2)} equip. por sucesso</div>` : "";
+      ? `<div class="cf-neg cf-sub">pode quebrar: ~${(r.expected_breaks || 0).toFixed(2)} equip. perdidos por sucesso</div>` : "";
     return `${head}
     <div class="cf-row cf-grade-row">
       <div class="cf-prod"><div>
         <div class="cf-name">${escapeHtml(r.from)} → Grade ${escapeHtml(r.to)}</div>
-        <div class="cf-sub">${r.gems}× ${escapeHtml(r.gem_name)} + ${fmtZ(r.zeny)}</div>${risk}
+        <div class="cf-sub">${r.gems}× ${escapeHtml(r.gem_name)} + ${full(r.zeny)} Z · chance ${pct(r.chance)}</div>${risk}
       </div></div>
-      <div>${gem}<input class="cf-input cf-manual cf-grade-manual" type="number" min="0" step="1" data-id="${r.gem_id}" placeholder="preço manual" value="${r.gem_source === "manual" ? r.gem_price : ""}" title="Preço manual da gema. Vazio = usar o mercado."></div>
-      <div>${fmtZ(r.attempt_cost)}</div>
-      <div>${pct(r.chance)}</div>
-      <div><b>${fmtZ(r.expected_cost)}</b></div>
-      <div>${fmtZ(r.expected_cost_bonus)}<div class="cf-sub">${pct(r.chance_bonus)} com ${r.bonus_n}× ${escapeHtml(r.bonus_name)}${r.bonus_price == null ? " (sem preço)" : ""}</div></div>
+      <div>${gem}<input class="cf-input cf-manual cf-grade-manual" type="number" min="0" step="any" data-id="${r.gem_id}" placeholder="preço manual" value="${r.gem_source === "manual" ? craftFromZeny(r.gem_price) : ""}" title="Preço manual da gema em ${craftRate().label}. Vazio = usar o mercado."></div>
+      <div>${fmtC(r.attempt_cost)}</div>
+      <div><b>${fmtC(r.expected_cost)}</b></div>
+      <div>${fmtC(r.expected_cost_bonus)}<div class="cf-sub">${pct(r.chance_bonus)} com ${r.bonus_n}× ${escapeHtml(r.bonus_name)}${r.bonus_price == null ? " (sem preço)" : ""}</div></div>
     </div>`;
   }).join("");
   return `
-    <div class="cf-note">Custo do <b>@gradear</b> (wiki/Grade). Custo esperado = custo da tentativa ÷ chance. Compare com a diferença de preço entre as grades do item nas lojas (abra o item: a grade aparece em cada loja). O equipamento base não entra na conta. "Com bônus" = +10% de chance usando o máximo de itens de bônus.</div>
+    <div class="cf-note">Quanto custa subir a grade com <b>@gradear</b>. <b>Custo médio</b> = custo de uma tentativa ÷ chance. Vale a pena quando a diferença de preço entre as grades do item nas lojas é maior que isso.</div>
     <div class="cf-table cf-grade">
       <div class="cf-row cf-head">
-        <div>Passo</div><div>Gema (un.)</div><div>Custo/tentativa</div><div>Chance</div><div>Custo esperado</div><div>Com bônus</div>
+        <div>Passo</div><div>Gema (un.)</div><div>Por tentativa</div><div>Custo médio</div><div>Com bônus máximo</div>
       </div>
       ${body}
     </div>`;
@@ -6131,7 +6179,7 @@ function bindCraftGrade() {
   view().querySelectorAll(".cf-grade-manual").forEach((inp) => {
     inp.addEventListener("click", (e) => e.stopPropagation());
     inp.addEventListener("change", async () => {
-      const d = await window.pywebview.api.set_craft_manual_price(Number(inp.dataset.id), inp.value === "" ? null : Number(inp.value));
+      const d = await window.pywebview.api.set_craft_manual_price(Number(inp.dataset.id), craftToZeny(inp.value));
       if (d && d.ok) applyCraftData(d); else toast((d && d.error) || "Erro ao salvar");
     });
   });
@@ -6140,7 +6188,7 @@ function bindCraftGrade() {
 function craftRateInput(cur, label) {
   const r = CRAFT.rates?.[cur] || {};
   const est = r.estimated ? `estimado ${full(Math.round(r.estimated))}` : "sem estimativa";
-  return `<label class="cf-check cf-rate-wrap" title="Quantos zeny vale 1 ${label} (para converter anúncios em ${label}). Vazio = estimar pelos itens anunciados nas duas moedas.">
+  return `<label class="cf-check cf-rate-wrap" title="Quantos zeny vale 1 ${label}. Vazio = estimar pelos itens anunciados em zeny e em ${label}.">
     1 ${label} =
     <input class="cf-input cf-rate" type="number" min="0" step="1" data-cur="${cur}" placeholder="${est}" value="${r.source === "manual" ? r.value : ""}"> Z
   </label>`;
@@ -6153,50 +6201,73 @@ function craftProfitClass(v) {
 
 function craftRowHtml(r) {
   const open = CRAFT.open === r.key;
-  const margin = r.margin == null ? "—" : `${(r.margin * 100).toFixed(0)}%`;
-  const missing = r.missing.length
-    ? `<div class="cf-miss">sem preço: ${escapeHtml(r.missing.join(", "))}</div>` : "";
-  const sell = r.sell_price == null
-    ? '<span class="cf-na">sem anúncio</span>'
-    : `${fmtZ(r.sell_price)}<div class="cf-sub">${craftSourceLabel(r.sell_source, r.product_listings, r.product_on_sale)}</div>`;
+  const origin = [r.source === "Episódios e instâncias" ? "Episódio" : r.source, r.skill].filter(Boolean).join(" · ");
+  const extra = r.source === "Criação" && r.expected_units !== 1
+    ? ` · rende ${r.expected_units.toFixed(1).replace(".0", "")} por tentativa` : "";
+  const cost = r.cost_unit == null
+    ? `<span class="cf-na">falta preço</span><div class="cf-sub cf-miss">${escapeHtml(r.missing.slice(0, 2).join(", "))}${r.missing.length > 2 ? "…" : ""}</div>`
+    : `${fmtC(r.cost_unit)}`;
+  let sell;
+  if (r.sell_price == null) sell = `<span class="cf-na">${escapeHtml(r.sell_note || "sem anúncio")}</span>`;
+  else {
+    const few = r.sell_source !== "manual" && r.product_listings <= 1;
+    const where = r.sell_source === "manual" ? "preço manual" : `${r.product_listings} anúncio${r.product_listings === 1 ? "" : "s"} em ${craftCurrencyOf(r.sell_source)}`;
+    sell = `${fmtC(r.sell_price)}<div class="cf-sub${few ? " cf-miss" : ""}">${where}${few ? " · arriscado" : ""}</div>`;
+  }
+  const margin = r.margin == null ? "" : `<div class="cf-sub">${r.margin > 0 ? "+" : ""}${(r.margin * 100).toFixed(0)}% sobre o custo</div>`;
   return `
     <div class="cf-row${open ? " open" : ""}" data-key="${escapeHtml(r.key)}">
       <div class="cf-prod">
         <div class="cf-ic">${r.icon ? `<img src="${r.icon}" alt="">` : ""}</div>
-        <div><div class="cf-name">${escapeHtml(r.product_name)}</div>
-        <div class="cf-sub">${escapeHtml(r.source)} · ${escapeHtml(r.skill)}${r.source === "Criação" ? ` · ${r.expected_units.toFixed(1).replace(".0", "")} un./tentativa` : ""}${r.zeny ? ` · ${fmtZ(r.zeny)} no NPC` : ""}</div>${missing}</div>
+        <div class="cf-prod-txt"><div class="cf-name">${escapeHtml(r.product_name)}</div>
+        <div class="cf-sub">${escapeHtml(origin)}${extra}</div></div>
       </div>
-      <div>${fmtZ(r.cost_unit)}</div>
+      <div>${cost}</div>
       <div>${sell}</div>
-      <div class="${craftProfitClass(r.profit_unit)}">${fmtZ(r.profit_unit)}</div>
-      <div class="${craftProfitClass(r.margin)}">${margin}</div>
-      <div class="${craftProfitClass(r.profit_batch)}"><b>${fmtZ(r.profit_batch)}</b></div>
+      <div class="cf-profit ${craftProfitClass(r.profit_unit)}">${fmtC(r.profit_unit, true)}${margin}</div>
     </div>
     ${open ? craftDetailHtml(r) : ""}`;
 }
 
 function craftDetailHtml(r) {
+  const unit = craftRate().label;
   const ings = r.ingredients.map((i) => `
     <div class="cf-ing">
-      <div class="cf-ing-name">${i.qty}× ${escapeHtml(i.name)} <span class="cf-sub">#${i.id}</span></div>
-      <div class="cf-sub">${craftSourceLabel(i.source, i.listings, i.on_sale)}</div>
-      <div>${fmtZ(i.unit_price)}/un</div>
-      <div>${fmtZ(i.subtotal)}</div>
-      <input class="cf-input cf-manual" type="number" min="0" step="1" data-id="${i.id}" placeholder="preço manual" value="${i.source === "manual" ? i.unit_price : ""}" title="Preço manual (ex.: comprado no NPC). Vazio = usar o mercado.">
+      <div class="cf-ing-name"><b>${i.qty}×</b> ${escapeHtml(i.name)}</div>
+      <div class="cf-sub">${i.source === "manual" ? "preço manual" : (i.unit_price == null ? '<span class="cf-miss">sem anúncio — informe o preço</span>' : `${fmtC(i.unit_price)} cada · ${i.listings} anúncio${i.listings === 1 ? "" : "s"} em ${craftCurrencyOf(i.source)}`)}</div>
+      <div>${fmtC(i.subtotal)}</div>
+      <input class="cf-input cf-manual" type="number" min="0" step="any" data-id="${i.id}" placeholder="preço manual (${unit})" value="${i.source === "manual" ? craftFromZeny(i.unit_price) : ""}" title="Preço manual por unidade em ${unit} (ex.: comprado no NPC). Vazio = usar o mercado.">
       <button class="lbtn ghost cf-open-item" type="button" data-id="${i.id}" data-name="${escapeHtml(i.name)}">Ver</button>
     </div>`).join("");
-  return `
-    <div class="cf-detail" data-key="${escapeHtml(r.key)}">
+  const params = r.source === "Criação" ? `
       <div class="cf-params">
-        <label>Rendimento por tentativa <input class="cf-input" id="cf-yield" type="number" min="0.1" step="0.1" value="${r.yield}"></label>
+        <label>Itens por tentativa <input class="cf-input" id="cf-yield" type="number" min="0.1" step="0.1" value="${r.yield}"></label>
         <label>Chance de sucesso (%) <input class="cf-input" id="cf-chance" type="number" min="1" max="100" step="1" value="${Math.round(r.chance * 100)}"></label>
         <button class="lbtn ghost" id="cf-params-save" type="button">Salvar</button>
         <button class="lbtn ghost" id="cf-params-reset" type="button" title="Voltar ao padrão da habilidade">Padrão</button>
-        <button class="lbtn ghost cf-open-item" type="button" data-id="${r.product_id}" data-name="${escapeHtml(r.product_name)}">Ver produto</button>
+      </div>` : "";
+  const excluded = r.product_excluded ? `<div class="cf-sub">${r.product_excluded} anúncio${r.product_excluded === 1 ? "" : "s"} refinado/com grade/carta ignorado${r.product_excluded === 1 ? "" : "s"}</div>` : "";
+  return `
+    <div class="cf-detail" data-key="${escapeHtml(r.key)}">
+      <div class="cf-cols">
+        <div class="cf-box">
+          <div class="cf-box-title">1. Materiais${r.expected_units !== 1 ? " (por tentativa)" : ""}</div>
+          <div class="cf-ings">${ings}${r.zeny ? `
+            <div class="cf-ing"><div class="cf-ing-name">Taxa do NPC</div><div class="cf-sub">${full(r.zeny)} Z</div><div>${fmtC(r.zeny)}</div></div>` : ""}</div>
+          <div class="cf-total">Total: <b>${fmtC(r.batch_cost)}</b>${r.expected_units !== 1 ? ` → ${fmtC(r.cost_unit)} por item (rende ${r.expected_units.toFixed(2).replace(/\.?0+$/, "")})` : ""}</div>
+          ${params}
+        </div>
+        <div class="cf-box">
+          <div class="cf-box-title">2. Venda do item +0</div>
+          <div class="cf-kv"><span>Menor anúncio</span><b>${fmtC(r.sell_price)}</b></div>
+          <div class="cf-kv"><span>Mediana dos anúncios</span><span>${fmtC(r.sell_median)}</span></div>
+          <div class="cf-kv"><span>À venda</span><span>${r.product_listings} anúncio${r.product_listings === 1 ? "" : "s"} · ${r.product_on_sale} un.</span></div>
+          ${excluded}
+          <label class="cf-kv"><span>Preço manual (${unit})</span><input class="cf-input cf-manual" type="number" min="0" step="any" data-id="${r.product_id}" placeholder="usar mercado" value="${r.sell_source === "manual" ? craftFromZeny(r.sell_price) : ""}"></label>
+          <div class="cf-box-title cf-result">3. Lucro: <span class="${craftProfitClass(r.profit_unit)}">${fmtC(r.profit_unit, true)}</span> por item</div>
+          <button class="lbtn ghost cf-open-item" type="button" data-id="${r.product_id}" data-name="${escapeHtml(r.product_name)}">Ver lojas do item</button>
+        </div>
       </div>
-      <div class="cf-ings">${ings}${r.zeny ? `
-        <div class="cf-ing"><div class="cf-ing-name">Zeny cobrado pelo NPC</div><div></div><div></div><div>${fmtZ(r.zeny)}</div></div>` : ""}</div>
-      <div class="cf-total">Custo do lote: <b>${fmtZ(r.batch_cost)}</b> · rende em média ${r.expected_units.toFixed(2).replace(/\.?0+$/, "")} un. · venda pela mediana: ${fmtZ(r.sell_median)}</div>
     </div>`;
 }
 
@@ -6207,7 +6278,7 @@ function bindCraftDetail() {
   det.addEventListener("click", (e) => e.stopPropagation());
   det.querySelectorAll(".cf-manual").forEach((inp) => {
     inp.addEventListener("change", async () => {
-      const d = await window.pywebview.api.set_craft_manual_price(Number(inp.dataset.id), inp.value === "" ? null : Number(inp.value));
+      const d = await window.pywebview.api.set_craft_manual_price(Number(inp.dataset.id), craftToZeny(inp.value));
       if (d && d.ok) applyCraftData(d); else toast((d && d.error) || "Erro ao salvar");
     });
   });
@@ -6218,8 +6289,8 @@ function bindCraftDetail() {
     if (d && d.ok) { applyCraftData(d); toast(reset ? "Receita voltou ao padrão" : "Receita ajustada"); }
     else toast((d && d.error) || "Erro ao salvar");
   };
-  document.getElementById("cf-params-save").addEventListener("click", () => saveParams(false));
-  document.getElementById("cf-params-reset").addEventListener("click", () => saveParams(true));
+  document.getElementById("cf-params-save")?.addEventListener("click", () => saveParams(false));
+  document.getElementById("cf-params-reset")?.addEventListener("click", () => saveParams(true));
   det.querySelectorAll(".cf-open-item").forEach((b) => {
     b.addEventListener("click", () => openDetail({ id: Number(b.dataset.id), name: b.dataset.name, icon: "", prices: {} }));
   });

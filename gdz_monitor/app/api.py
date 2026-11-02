@@ -405,7 +405,8 @@ class Api:
         )
         self._alert_worker.start(initial_delay=8.0)
         self._craft = get_craft_runner(
-            lambda iid, name: get_stores_from_item_page(iid, name, force_refresh=True)
+            lambda iid, name: get_stores_from_item_page(iid, name, force_refresh=True),
+            lambda iid, stores: annotate_stores_with_grade(iid, stores, max_shops=craft_profit.GRADE_CHECK_SHOPS),
         )
         self._craft.start_daily(initial_delay=120.0)
 
@@ -650,6 +651,8 @@ class Api:
             "rates": craft_profit.effective_rates(prices, cfg),
             "generated_at": str(report.get("generated_at") or ""),
             "stale": craft_profit.report_is_stale(report),
+            # coleta anterior ao filtro de refino/grade: preços precisam ser recoletados
+            "old_report": bool(prices) and not any("x" in (p or {}) for p in prices.values()),
             "status": status,
             "recipe_count": len(recipes),
         }

@@ -16,12 +16,19 @@ RECIPE = {
     "yield": 5,
     "chance": 0.5,
 }
+
+
+def _hp(mn, med=None, n=1, q=1):
+    """Produto anunciado em Hero Points (o que conta como venda nesta aba)."""
+    return {"c": {"hero_points": {"min": mn, "med": med or mn, "n": n, "q": q}}}
+
+
 PRICES = {
     "1": {"min": 10, "med": 12, "n": 3, "q": 40},
     "2": {"min": 25, "med": 25, "n": 1, "q": 5},
-    "100": {"min": 100, "med": 120, "n": 4, "q": 9},
+    "100": _hp(1, 1.2, n=4, q=9),  # 1 HP = 100 Z (EMPTY_CFG) → 100
 }
-EMPTY_CFG = {"manual_prices": {}, "recipes": {}}
+EMPTY_CFG = {"manual_prices": {}, "recipes": {}, "rates": {"hero_points": 100}}
 
 
 class TestComputeRows:
@@ -37,7 +44,7 @@ class TestComputeRows:
         assert row["complete"]
 
     def test_preco_manual_e_ajuste_da_receita(self):
-        cfg = {"manual_prices": {"2": 5}, "recipes": {cp.recipe_key(RECIPE): {"yield": 10, "chance": 1.0}}}
+        cfg = {**EMPTY_CFG, "manual_prices": {"2": 5}, "recipes": {cp.recipe_key(RECIPE): {"yield": 10, "chance": 1.0}}}
         (row,) = cp.compute_rows([RECIPE], PRICES, cfg)
         assert row["batch_cost"] == 110  # 100 + 2*5
         assert row["cost_unit"] == 11
@@ -52,9 +59,59 @@ class TestComputeRows:
     def test_ordena_por_lucro_do_lote_com_incompletos_no_fim(self):
         other = {**RECIPE, "product_id": 200, "product_name": "Cara"}
         bad = {**RECIPE, "product_id": 300, "product_name": "Sem venda"}
-        prices = {**PRICES, "200": {"min": 1000, "n": 1, "q": 1}}
+        prices = {**PRICES, "200": _hp(10)}
         rows = cp.compute_rows([RECIPE, bad, other], prices, EMPTY_CFG)
         assert [r["product_id"] for r in rows] == [200, 100, 300]
+
+
+class TestVendaSoItemBaseEmHpRmt:
+    def test_ignora_refinado_gradeado_e_com_carta(self):
+        stores = [
+            {"price": 1, "sale_type": "hero_points", "refinement": 9},
+            {"price": 2, "sale_type": "hero_points", "grade": "A"},
+            {"price": 3, "sale_type": "hero_points", "cards": 1},
+            {"price": 8, "sale_type": "hero_points", "quantity": 2},
+            {"price": 9, "sale_type": "rmt", "refinement": 11},
+        ]
+        p = cp.market_price_from_stores(stores)
+        assert p["c"]["hero_points"]["min"] == 8 and p["c"]["hero_points"]["n"] == 1
+        assert "rmt" not in p["c"]  # só havia o +11: sem preço, não usa o refinado
+        assert p["x"] == {"hero_points": 3, "rmt": 1}
+
+    def test_produto_so_em_zeny_nao_tem_venda(self):
+        prices = {**PRICES, "100": {"min": 100, "c": {"zeny": {"min": 100, "med": 100, "n": 1, "q": 1}}}}
+        (row,) = cp.compute_rows([RECIPE], prices, EMPTY_CFG)
+        assert row["sell_price"] is None and row["profit_unit"] is None
+        assert row["sell_note"] == "vendido só em zeny"
+
+    def test_so_refinados_explica_falta_de_preco(self):
+        prices = {**PRICES, "100": cp.market_price_from_stores([{"price": 5, "sale_type": "hero_points", "refinement": 10}])}
+        (row,) = cp.compute_rows([RECIPE], prices, EMPTY_CFG)
+        assert row["sell_price"] is None and row["sell_note"] == "só anúncios refinados, com grade ou carta"
+        assert row["product_excluded"] == 1
+
+    def test_materiais_em_zeny_continuam_valendo_no_custo(self):
+        (row,) = cp.compute_rows([RECIPE], PRICES, EMPTY_CFG)
+        assert [i["source"] for i in row["ingredients"]] == ["mercado", "mercado"]
+        assert row["sell_source"] == "mercado (HP)"
+
+    def test_coleta_confere_grade_so_dos_produtos_em_hp(self):
+        conferidos = []
+
+        def fetch(iid, name):
+            if iid == 100:
+                return [{"price": 3, "sale_type": "hero_points", "vendor_id": 1},
+                        {"price": 6, "sale_type": "hero_points", "vendor_id": 2}], {}
+            return [{"price": 10, "sale_type": "hero_points"}], {}  # material em HP: não confere
+
+        def grade(iid, stores):
+            conferidos.append((iid, [s["price"] for s in stores]))
+            stores[0]["grade"] = "B"  # o mais barato é gradeado
+
+        prices = cp.collect_prices([RECIPE], fetch, grade_fn=grade)
+        assert conferidos == [(100, [3, 6])]
+        assert prices["100"]["c"]["hero_points"]["min"] == 6 and prices["100"]["g"] is True
+        assert prices["100"]["x"] == {"hero_points": 1}
 
 
 class TestColeta:
@@ -145,7 +202,7 @@ class TestTrocas:
     def test_zeny_entra_no_custo_e_nome_vem_da_coleta(self):
         troca = {"source": "Troca NPC", "skill": "Marquess", "product_id": 7, "product_name": "",
                  "ingredients": [{"id": 8, "qty": 2, "name": ""}], "zeny": 1000, "yield": 1, "chance": 1}
-        prices = {"7": {"min": 5000, "name": "Espada X"}, "8": {"min": 100, "name": "Moeda Y"}}
+        prices = {"7": {**_hp(50), "name": "Espada X"}, "8": {"min": 100, "name": "Moeda Y"}}
         (row,) = cp.compute_rows([troca], prices, EMPTY_CFG)
         assert row["source"] == "Troca NPC"
         assert row["product_name"] == "Espada X" and row["ingredients"][0]["name"] == "Moeda Y"
