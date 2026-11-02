@@ -2105,6 +2105,52 @@ class Api:
         """Lojas monitoradas com resumo (sem rede — usa os snapshots salvos)."""
         return self._my_shops_payload(self._my_shops_list_from(load_data()))
 
+    @staticmethod
+    def _my_shops_find_char(shops: list, char_name):
+        from gdz_monitor.services.market.my_shops import same_char
+
+        for entry in shops:
+            if isinstance(entry, dict) and same_char(entry.get("char_name"), char_name):
+                return entry
+        return None
+
+    @staticmethod
+    def _my_shops_locate(entry: dict, taken_ids=()) -> dict:
+        """Loja aberta do personagem da entrada (segue o ID novo após reinício do servidor)."""
+        from gdz_monitor.services.market import vendor_shop as vs
+        from gdz_monitor.services.market.my_shops import locate_shop
+
+        return locate_shop(
+            entry,
+            fetch_shop=lambda v: vs.fetch_vendor_shop(v, force_refresh=True),
+            search_vendor_ids=vs.search_vendor_ids_by_char,
+            taken_ids=taken_ids,
+        )
+
+    def _my_shops_insert(self, vid: int, shop: dict) -> dict:
+        """Grava uma loja nova com o estoque atual como baseline."""
+        if not shop.get("items"):
+            return {"ok": False, "error": "A loja está aberta mas sem itens — nada para monitorar."}
+
+        now = datetime.now().isoformat()
+        entry = {"vendor_id": vid, "costs": {}, "added_at": now}
+        self._my_shops_apply_shop_data(entry, shop)
+        entry["baseline"] = entry["last_snapshot"]
+
+        # Recarrega após a rede para não sobrescrever edições concorrentes.
+        data = load_data()
+        shops = self._my_shops_list_from(data)
+        if self._my_shops_find(shops, vid) is not None:
+            return {"ok": False, "error": "Esta loja já está monitorada."}
+        if self._my_shops_find_char(shops, entry["char_name"]) is not None:
+            return {"ok": False, "error": f"{entry['char_name']} já está monitorado."}
+        shops.append(entry)
+        data["my_shops"] = shops
+        save_data(data)
+        result = self._my_shops_payload(shops)
+        result["added"] = vid
+        return result
+
     @_catch_herosaga_auth
     def my_shops_add(self, vendor_ref) -> dict:
         """Registra uma loja (por ID ou link viewshop) e grava o baseline."""
@@ -2128,71 +2174,102 @@ class Api:
             return {"ok": False, "error": str(exc)}
         if not shop.get("ok"):
             return {"ok": False, "error": shop.get("error") or "Não foi possível carregar a loja."}
-        if not shop.get("items"):
-            return {"ok": False, "error": "A loja está aberta mas sem itens — nada para monitorar."}
+        return self._my_shops_insert(vid, shop)
 
-        now = datetime.now().isoformat()
-        entry = {"vendor_id": vid, "costs": {}, "added_at": now}
-        self._my_shops_apply_shop_data(entry, shop)
-        entry["baseline"] = entry["last_snapshot"]
+    @_catch_herosaga_auth
+    def my_shops_add_char(self, char_name) -> dict:
+        """Monitora a loja aberta de um personagem (pelo nome exato) e grava o baseline."""
+        name = " ".join(str(char_name or "").split())
+        if not name:
+            return {"ok": False, "error": "Informe o nome do personagem."}
 
-        # Recarrega após a rede para não sobrescrever edições concorrentes.
-        data = load_data()
-        shops = self._my_shops_list_from(data)
-        if self._my_shops_find(shops, vid) is not None:
-            return {"ok": False, "error": "Esta loja já está monitorada."}
-        shops.append(entry)
-        data["my_shops"] = shops
-        save_data(data)
-        result = self._my_shops_payload(shops)
-        result["added"] = vid
-        return result
+        shops = self._my_shops_list_from(load_data())
+        if self._my_shops_find_char(shops, name) is not None:
+            return {"ok": False, "error": f"{name} já está monitorado."}
+        taken = [_as_int(e.get("vendor_id")) for e in shops if isinstance(e, dict)]
+
+        try:
+            found = self._my_shops_locate({"char_name": name}, taken_ids=taken)
+        except HerosagaAuthRequired:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)}
+        if not found.get("ok"):
+            return {"ok": False, "error": found.get("error") or f"{name} não tem loja aberta agora."}
+        return self._my_shops_insert(found["vendor_id"], found["shop"])
 
     @_catch_herosaga_auth
     def my_shops_refresh(self, vendor_id=None) -> dict:
-        """Recarrega snapshot de uma loja (ou de todas) e recalcula o resumo."""
-        from gdz_monitor.services.market.vendor_shop import fetch_vendor_shop
+        """
+        Recarrega snapshot de uma loja (ou de todas) e recalcula o resumo.
+
+        Se o ID salvo sumiu (servidor reiniciou / loja reaberta), reencontra a
+        loja pelo nome do personagem e passa a usar o ID novo (``relinked``).
+        """
+        from gdz_monitor.services.market.my_shops import is_new_session
 
         want = _as_int(vendor_id)
+        entries = [e for e in self._my_shops_list_from(load_data()) if isinstance(e, dict)]
+        taken = {_as_int(e.get("vendor_id")) for e in entries} - {None}
         fetched = {}
-        for entry in self._my_shops_list_from(load_data()):
-            if not isinstance(entry, dict):
-                continue
+        for entry in entries:
             vid = _as_int(entry.get("vendor_id"))
             if vid is None or (want is not None and vid != want):
                 continue
             try:
-                fetched[vid] = fetch_vendor_shop(vid, force_refresh=True)
+                fetched[vid] = self._my_shops_locate(entry, taken_ids=taken - {vid})
             except HerosagaAuthRequired:
                 raise
             except Exception as exc:  # noqa: BLE001
                 fetched[vid] = {"ok": False, "error": str(exc)}
+            if fetched[vid].get("relinked"):
+                taken.add(fetched[vid]["vendor_id"])
 
         # Recarrega após a rede para não sobrescrever edições concorrentes
         # (custos, lojas adicionadas/removidas, itens da Home).
         data = load_data()
         shops = self._my_shops_list_from(data)
         touched = 0
+        relinked = []
+        now = datetime.now().isoformat()
         for entry in shops:
             if not isinstance(entry, dict):
                 continue
-            shop = fetched.get(_as_int(entry.get("vendor_id")))
-            if shop is None:
+            old_vid = _as_int(entry.get("vendor_id"))
+            res = fetched.get(old_vid)
+            if res is None:
                 continue
-            if shop.get("ok"):
-                # Loja aberta e vazia = vendeu tudo (snapshot atual sem itens).
-                self._my_shops_apply_shop_data(entry, shop)
-            else:
+            touched += 1
+            new_vid = res.get("vendor_id")
+            if res.get("relinked") and self._my_shops_find(shops, new_vid) is not None:
+                res = {"ok": False, "error": "A loja nova deste personagem já está na lista."}
+            if not res.get("ok"):
                 # Loja fechada/offline: NÃO recalcular vendas — mantém o último
                 # snapshot conhecido e só marca o estado.
                 entry["status"] = "offline"
-                entry["status_error"] = str(shop.get("error") or "Loja indisponível.")
-                entry["updated_at"] = datetime.now().isoformat()
-            touched += 1
+                entry["status_error"] = str(res.get("error") or "Loja indisponível.")
+                entry["updated_at"] = now
+                continue
+            # Loja aberta e vazia = vendeu tudo (snapshot atual sem itens).
+            self._my_shops_apply_shop_data(entry, res["shop"])
+            if res.get("relinked"):
+                entry["vendor_id"] = new_vid
+                entry["relinked_from"] = old_vid
+                entry["relinked_at"] = now
+                new_session = is_new_session(entry.get("baseline") or {}, entry["last_snapshot"])
+                if new_session:
+                    entry["baseline"] = entry["last_snapshot"]
+                relinked.append({
+                    "char_name": entry.get("char_name"),
+                    "old_vendor_id": old_vid,
+                    "vendor_id": new_vid,
+                    "new_session": new_session,
+                })
         data["my_shops"] = shops
         save_data(data)
         result = self._my_shops_payload(shops)
         result["refreshed"] = touched
+        result["relinked"] = relinked
         return result
 
     def my_shops_detail(self, vendor_id) -> dict:
@@ -2232,23 +2309,22 @@ class Api:
     @_catch_herosaga_auth
     def my_shops_reset_baseline(self, vendor_id) -> dict:
         """Nova sessão de venda: o estoque atual passa a ser o novo baseline."""
-        from gdz_monitor.services.market.vendor_shop import fetch_vendor_shop
-
         vid = _as_int(vendor_id)
         data = load_data()
         shops = self._my_shops_list_from(data)
         entry = self._my_shops_find(shops, vid or 0)
         if entry is None:
             return {"ok": False, "error": "Loja não encontrada."}
+        taken = {_as_int(e.get("vendor_id")) for e in shops if isinstance(e, dict)} - {vid, None}
 
         try:
-            shop = fetch_vendor_shop(vid, force_refresh=True)
+            found = self._my_shops_locate(entry, taken_ids=taken)
         except HerosagaAuthRequired:
             raise
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": str(exc)}
-        if not shop.get("ok"):
-            return {"ok": False, "error": shop.get("error") or "Não foi possível carregar a loja."}
+        if not found.get("ok"):
+            return {"ok": False, "error": found.get("error") or "Não foi possível carregar a loja."}
 
         # Recarrega após a rede para não sobrescrever edições concorrentes.
         data = load_data()
@@ -2256,7 +2332,11 @@ class Api:
         entry = self._my_shops_find(shops, vid or 0)
         if entry is None:
             return {"ok": False, "error": "Loja não encontrada."}
-        self._my_shops_apply_shop_data(entry, shop)
+        if found.get("relinked"):
+            if self._my_shops_find(shops, found["vendor_id"]) is not None:
+                return {"ok": False, "error": "A loja nova deste personagem já está na lista."}
+            entry["vendor_id"] = found["vendor_id"]
+        self._my_shops_apply_shop_data(entry, found["shop"])
         entry["baseline"] = entry["last_snapshot"]
         data["my_shops"] = shops
         save_data(data)

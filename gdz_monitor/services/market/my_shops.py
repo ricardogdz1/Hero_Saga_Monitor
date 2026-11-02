@@ -12,7 +12,7 @@ Sem rede e sem IO — tudo aqui é testável por pytest.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from gdz_monitor.services.market.price_parse import parse_price_cell
 
@@ -183,6 +183,74 @@ def diff_shop(baseline: dict, current: dict, *, costs: dict | None = None) -> di
         "item_count": len(rows),
     }
     return {"rows": rows, "totals": totals}
+
+
+def norm_char_name(name) -> str:
+    """Nome de personagem comparável ("—" e vazio = desconhecido)."""
+    s = " ".join(str(name or "").split()).casefold()
+    return "" if s in ("—", "-") else s
+
+
+def same_char(a, b) -> bool:
+    na, nb = norm_char_name(a), norm_char_name(b)
+    return bool(na) and na == nb
+
+
+# Fração mínima dos itens atuais que precisa existir no baseline para a loja
+# reaberta ser tratada como a mesma sessão de venda (reinício do servidor).
+SAME_SESSION_MIN_OVERLAP = 0.5
+
+
+def is_new_session(baseline: dict, current: dict) -> bool:
+    """
+    A loja reaberta tem outro estoque? Após um reinício o estoque é o mesmo
+    (ou menor, se vendeu); se a maior parte dos itens atuais não estava no
+    baseline, o jogador abriu uma loja nova e a contagem deve recomeçar.
+    """
+    base_keys = set(((baseline or {}).get("items") or {}).keys())
+    cur_keys = set(((current or {}).get("items") or {}).keys())
+    if not cur_keys or not base_keys:
+        return bool(cur_keys) and not base_keys
+    return len(cur_keys & base_keys) / len(cur_keys) < SAME_SESSION_MIN_OVERLAP
+
+
+def locate_shop(
+    entry: dict,
+    *,
+    fetch_shop: Callable[[int], dict],
+    search_vendor_ids: Callable[[str], List[int]],
+    taken_ids: Iterable[int] = (),
+    max_candidates: int = 8,
+) -> dict:
+    """
+    Acha a loja aberta do personagem de ``entry``.
+
+    O ID da loja (vendor_id) muda quando o servidor reinicia ou a loja é
+    reaberta, então o personagem é a identidade estável: tenta o ID salvo e,
+    se ele sumiu ou pertence a outro personagem, pesquisa pelo nome.
+
+    Devolve ``{"ok", "shop", "vendor_id", "relinked", "error"}``.
+    """
+    vid = entry.get("vendor_id")
+    char = entry.get("char_name")
+    shop = fetch_shop(vid) if vid else {"ok": False}
+    if shop.get("ok") and (not norm_char_name(char) or same_char(shop.get("vendor_name"), char)):
+        return {"ok": True, "shop": shop, "vendor_id": vid, "relinked": False, "error": ""}
+
+    if not norm_char_name(char):
+        return {"ok": False, "shop": None, "vendor_id": vid, "relinked": False,
+                "error": str(shop.get("error") or "Loja indisponível.")}
+
+    taken = {int(t) for t in taken_ids if t}
+    for cand in (search_vendor_ids(str(char).strip()) or [])[:max_candidates]:
+        if cand == vid or cand in taken:
+            continue
+        found = fetch_shop(cand)
+        if found.get("ok") and same_char(found.get("vendor_name"), char):
+            return {"ok": True, "shop": found, "vendor_id": cand, "relinked": True, "error": ""}
+
+    return {"ok": False, "shop": None, "vendor_id": vid, "relinked": False,
+            "error": f"{str(char).strip()} não tem loja aberta agora."}
 
 
 def shop_summary(entry: dict) -> dict:

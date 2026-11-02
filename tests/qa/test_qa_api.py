@@ -10,3 +10,8 @@ def test_edicoes_durante_atualizacao_longa_nao_se_perdem(run_scenario):
     # Regressão: refresh_prices/my_shops_refresh regravavam o arquivo inteiro
     # após minutos de rede, apagando edições feitas nesse intervalo.
     assert_steps(run_scenario("concurrency"))
+
+
+def test_minhas_lojas_seguem_personagem_apos_reinicio(run_scenario):
+    # Regressão: o reinício do servidor troca o ID da loja e o tracking parava.
+    assert_steps(run_scenario("my_shops_relink"))

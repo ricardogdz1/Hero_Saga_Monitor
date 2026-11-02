@@ -2,11 +2,15 @@
 
 from gdz_monitor.services.market.my_shops import (
     diff_shop,
+    is_new_session,
     item_key,
+    locate_shop,
     parse_vendor_ref,
+    same_char,
     shop_summary,
     snapshot_from_shop,
 )
+from gdz_monitor.services.market.vendor_shop import parse_vending_index_html
 
 
 def loja(itens) -> dict:
@@ -216,3 +220,117 @@ class TestShopSummary:
         s = shop_summary(entry)
         assert s["totals"]["sold_qty"] == 0
         assert s["totals"]["current_qty"] == 10
+
+
+class TestSameChar:
+    def test_ignora_caixa_e_espacos(self):
+        assert same_char("Meu  Char", "meu char")
+
+    def test_nome_parecido_nao_casa(self):
+        # o filtro do site casa por trecho: "Emo Vendas 2" não é "Emo Vendas 1"
+        assert not same_char("Emo Vendas 1", "Emo Vendas 2")
+
+    def test_desconhecido_nunca_casa(self):
+        assert not same_char("—", "—")
+        assert not same_char("", "")
+
+
+class TestIsNewSession:
+    def test_mesmo_estoque_apos_reinicio_continua(self):
+        base = snapshot_from_shop(loja([linha(qtd=10), linha(item_id=502, nome="Elu", qtd=3)]))
+        atual = snapshot_from_shop(loja([linha(qtd=6), linha(item_id=502, nome="Elu", qtd=3)]))
+        assert is_new_session(base, atual) is False
+
+    def test_vendeu_tudo_continua(self):
+        base = snapshot_from_shop(loja([linha(qtd=10)]))
+        assert is_new_session(base, snapshot_from_shop(loja([]))) is False
+
+    def test_estoque_diferente_recomeca(self):
+        base = snapshot_from_shop(loja([linha(qtd=10)]))
+        atual = snapshot_from_shop(loja([
+            linha(item_id=601, nome="A", qtd=1),
+            linha(item_id=602, nome="B", qtd=1),
+            linha(qtd=10),
+        ]))
+        assert is_new_session(base, atual) is True
+
+
+def _vitrine(nome, itens=None, ok=True):
+    return {"ok": ok, "vendor_name": nome, "items": itens if itens is not None else [linha()]}
+
+
+class TestLocateShop:
+    def _fakes(self, lojas: dict, busca: list):
+        chamadas = {"fetch": [], "search": []}
+
+        def fetch(vid):
+            chamadas["fetch"].append(vid)
+            return lojas.get(vid, {"ok": False, "error": "Não foi possível carregar a loja."})
+
+        def search(nome):
+            chamadas["search"].append(nome)
+            return list(busca)
+
+        return fetch, search, chamadas
+
+    def test_id_salvo_valido_nao_pesquisa(self):
+        fetch, search, ch = self._fakes({100: _vitrine("Meu Char")}, [])
+        r = locate_shop({"vendor_id": 100, "char_name": "Meu Char"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["ok"] and r["vendor_id"] == 100 and r["relinked"] is False
+        assert ch["search"] == []
+
+    def test_servidor_reiniciou_reencontra_pelo_nome(self):
+        # ID 100 sumiu; a busca por nome traz um homônimo parcial (205) e a loja certa (300)
+        fetch, search, ch = self._fakes(
+            {205: _vitrine("Meu Char 2"), 300: _vitrine("Meu Char")}, [205, 300]
+        )
+        r = locate_shop({"vendor_id": 100, "char_name": "Meu Char"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["ok"] and r["vendor_id"] == 300 and r["relinked"] is True
+        assert ch["search"] == ["Meu Char"]
+
+    def test_id_reaproveitado_por_outro_personagem(self):
+        # o ID antigo abre, mas agora é a loja de outro jogador — não pode ser aceita
+        fetch, search, _ = self._fakes(
+            {100: _vitrine("Outro Jogador"), 300: _vitrine("Meu Char")}, [300]
+        )
+        r = locate_shop({"vendor_id": 100, "char_name": "Meu Char"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["vendor_id"] == 300 and r["relinked"] is True
+
+    def test_personagem_sem_loja_aberta(self):
+        fetch, search, _ = self._fakes({}, [])
+        r = locate_shop({"vendor_id": 100, "char_name": "Meu Char"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["ok"] is False
+        assert "Meu Char" in r["error"]
+
+    def test_ignora_id_ja_monitorado(self):
+        fetch, search, _ = self._fakes({300: _vitrine("Meu Char")}, [300])
+        r = locate_shop({"vendor_id": 100, "char_name": "Meu Char"}, fetch_shop=fetch,
+                        search_vendor_ids=search, taken_ids=[300])
+        assert r["ok"] is False
+
+    def test_sem_nome_salvo_nao_pesquisa(self):
+        fetch, search, ch = self._fakes({}, [300])
+        r = locate_shop({"vendor_id": 100, "char_name": "—"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["ok"] is False and ch["search"] == []
+
+    def test_cadastro_so_pelo_nome(self):
+        fetch, search, ch = self._fakes({300: _vitrine("Meu Char")}, [300])
+        r = locate_shop({"char_name": "Meu Char"}, fetch_shop=fetch, search_vendor_ids=search)
+        assert r["ok"] and r["vendor_id"] == 300
+        assert ch["fetch"] == [300]
+
+
+class TestParseVendingIndex:
+    def test_extrai_ids_das_lojas(self):
+        html = """
+        <table><tr><th>Título</th><th>Mapa</th><th>X</th><th>Y</th><th>Venda por</th></tr>
+          <tr><td><a href="/?module=vending&amp;action=viewshop&amp;id=90909">[HP] Cafeteria</a></td>
+              <td>market_02</td><td>134</td><td>218</td><td>Hero Points</td></tr>
+          <tr><td><a href="/?module=vending&action=viewshop&id=91552">[Zeny] Potions</a></td>
+              <td>market_02</td><td>134</td><td>224</td><td>ZENY</td></tr>
+        </table>
+        <a href="/?module=item&action=view&id=501">não é loja</a>"""
+        assert parse_vending_index_html(html) == [90909, 91552]
+
+    def test_vazio(self):
+        assert parse_vending_index_html("") == []

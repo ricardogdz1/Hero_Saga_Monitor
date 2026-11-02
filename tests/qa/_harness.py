@@ -262,6 +262,73 @@ def scenario_concurrency() -> dict:
     return {"steps": r.steps}
 
 
+def scenario_my_shops_relink() -> dict:
+    """Reinício do servidor troca o ID da loja: o app reencontra pelo personagem."""
+    import gdz_monitor.services.market.vendor_shop as vs
+
+    api = api_mod.Api()
+    r = Recorder()
+
+    def item(iid, nome, qtd):
+        return {"item_id": iid, "item_name": nome, "price_text": "1.000", "quantity": qtd}
+
+    vitrines = {
+        100: {"ok": True, "vendor_name": "Meu Char", "items": [item(501, "Poção", 10), item(502, "Elu", 4)]},
+        200: {"ok": True, "vendor_name": "Outro Char", "items": [item(503, "Ori", 2)]},
+    }
+    busca = {}
+    vs.fetch_vendor_shop = lambda vid, force_refresh=False: vitrines.get(
+        int(vid), {"ok": False, "error": "Não foi possível carregar a loja."})
+    vs.search_vendor_ids_by_char = lambda nome, force_refresh=True: list(busca.get(nome, []))
+
+    r.call("my_shops_add (Localizar item)", lambda: api.my_shops_add("100"))
+    r.call("my_shops_add_char vazio", lambda: api.my_shops_add_char("  "), expect_ok=False)
+    r.call("my_shops_add_char já monitorado", lambda: api.my_shops_add_char("meu char"), expect_ok=False)
+
+    # Vendeu 4 poções; servidor reinicia e a loja volta com ID novo (ID 100 some)
+    vitrines.pop(100)
+    vitrines[901] = {"ok": True, "vendor_name": "Meu Char", "items": [item(501, "Poção", 6), item(502, "Elu", 4)]}
+    busca["Meu Char"] = [901]
+    res = r.call("my_shops_refresh após reinício", api.my_shops_refresh) or {}
+    shop = (res.get("shops") or [{}])[0]
+    r.check("loja seguiu para o ID novo", shop.get("vendor_id") == 901, f"vendor_id={shop.get('vendor_id')}")
+    r.check("status volta a Aberta", shop.get("status") == "open", shop.get("status_error", ""))
+    r.check("contagem de vendas preservada", (shop.get("totals") or {}).get("sold_qty") == 4,
+            json.dumps(shop.get("totals"), ensure_ascii=False))
+    rl = res.get("relinked") or []
+    r.check("refresh informa a troca de ID",
+            len(rl) == 1 and rl[0].get("old_vendor_id") == 100 and rl[0].get("new_session") is False,
+            json.dumps(rl, ensure_ascii=False))
+    r.call("my_shops_detail pelo ID novo", lambda: api.my_shops_detail(901))
+
+    # O ID 901 é reaproveitado por outro jogador e o personagem reabre com outro estoque
+    vitrines[901] = {"ok": True, "vendor_name": "Intruso", "items": [item(700, "Lixo", 99)]}
+    vitrines[950] = {"ok": True, "vendor_name": "Meu Char", "items": [item(601, "Carta A", 1), item(602, "Carta B", 1)]}
+    busca["Meu Char"] = [950]
+    res = r.call("my_shops_refresh com ID reaproveitado", api.my_shops_refresh) or {}
+    shop = (res.get("shops") or [{}])[0]
+    r.check("não aceita a loja de outro jogador", shop.get("vendor_id") == 950 and shop.get("char_name") == "Meu Char",
+            f"{shop.get('vendor_id')} {shop.get('char_name')}")
+    r.check("estoque novo recomeça a contagem", (shop.get("totals") or {}).get("sold_qty") == 0
+            and ((res.get("relinked") or [{}])[0]).get("new_session") is True)
+
+    # Personagem fecha a loja: fica Fechada, sem perder o último estado
+    busca["Meu Char"] = []
+    vitrines.pop(950)
+    res = r.call("my_shops_refresh sem loja aberta", api.my_shops_refresh) or {}
+    shop = (res.get("shops") or [{}])[0]
+    r.check("sem loja aberta = Fechada", shop.get("status") == "offline" and "Meu Char" in shop.get("status_error", ""),
+            shop.get("status_error", ""))
+
+    # Cadastro direto pelo nome do personagem
+    busca["Outro"] = [200]
+    r.call("my_shops_add_char nome parcial não casa", lambda: api.my_shops_add_char("Outro"), expect_ok=False)
+    busca["Outro Char"] = [200]
+    res = r.call("my_shops_add_char", lambda: api.my_shops_add_char("Outro Char")) or {}
+    r.check("loja do personagem adicionada", res.get("added") == 200)
+    return {"steps": r.steps}
+
+
 def scenario_storage() -> dict:
     """Dados e imagens do programa vão para o banco SQLite; JSON antigos do HOME são migrados."""
     import glob
@@ -316,6 +383,7 @@ SCENARIOS = {
     "signatures": scenario_signatures,
     "smoke": scenario_smoke,
     "concurrency": scenario_concurrency,
+    "my_shops_relink": scenario_my_shops_relink,
     "storage": scenario_storage,
 }
 

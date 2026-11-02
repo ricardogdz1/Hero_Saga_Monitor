@@ -3943,6 +3943,10 @@ function renderMyShops() {
         </div>
       </div>
       <div class="home-toolbar-right">
+        <button id="myshops-add-char" class="btn-refresh" title="Monitorar sempre a loja aberta de um personagem (segue a loja mesmo após reinício do servidor)">
+          <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Por personagem</span>
+        </button>
         <button id="myshops-refresh" class="btn-refresh" title="Atualizar todas as lojas monitoradas">
           <svg viewBox="0 0 24 24" class="refresh-ic"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Atualizar tudo</span>
@@ -3959,11 +3963,12 @@ function renderMyShops() {
     if (e.key === "Enter") locate();
   });
   document.getElementById("myshops-refresh").addEventListener("click", () => myShopsRefresh(null));
+  document.getElementById("myshops-add-char").addEventListener("click", openMyShopsCharModal);
 
-  loadMyShops();
+  loadMyShops({ autoRefresh: true });
 }
 
-async function loadMyShops() {
+async function loadMyShops({ autoRefresh = false } = {}) {
   try {
     const res = await window.pywebview.api.my_shops_list();
     if (handleApiAuth(res)) return;
@@ -3973,6 +3978,9 @@ async function loadMyShops() {
     }
     MYSHOPS = res.shops || [];
     renderMyShopsList();
+    // Atualiza ao abrir a página: se o servidor reiniciou, as lojas são
+    // reencontradas pelo personagem sem o usuário precisar fazer nada.
+    if (autoRefresh && MYSHOPS.length) myShopsRefresh(null, { silent: true });
   } catch (err) {
     renderMyShopsError(String(err));
   }
@@ -3997,10 +4005,10 @@ function renderMyShopsList() {
       <div class="myshops-empty">
         <h3>Nenhuma loja monitorada ainda</h3>
         <p>Deixe um personagem em autotrade no jogo e registre a loja aqui para acompanhar as vendas.</p>
-        <p>Como o site não permite pesquisar por nome de jogador, a loja é encontrada pelo que ela vende:</p>
+        <p>Há dois caminhos — nos dois o app segue a loja do personagem mesmo depois de reinícios do servidor:</p>
         <ol>
-          <li>Digite no campo <strong>Localizar item</strong> o nome (ou ID) de um item que a sua loja está vendendo.</li>
-          <li>Escolha o item, abra a lista de lojas e clique em <em>Monitorar</em> na sua.</li>
+          <li><strong>Localizar item</strong> — digite o nome (ou ID) de um item que a sua loja está vendendo, abra a lista de lojas e clique em <em>Monitorar</em> na sua.</li>
+          <li><strong>Por personagem</strong> — digite o nome exato do personagem que está com a loja aberta.</li>
         </ol>
         <button type="button" class="btn-refresh" id="myshops-empty-locate">
           <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -4121,19 +4129,28 @@ async function myShopsAddVendor(vendorId) {
   return true;
 }
 
-async function myShopsRefresh(vendorId) {
+function toastMyShopsRelinked(relinked) {
+  for (const r of relinked || []) {
+    toast(r.new_session
+      ? `${r.char_name} abriu uma loja nova — contagem recomeçada.`
+      : `Loja de ${r.char_name} reencontrada após reinício do servidor.`);
+  }
+}
+
+async function myShopsRefresh(vendorId, { silent = false } = {}) {
   const btn = document.getElementById("myshops-refresh");
   if (btn) btn.disabled = true;
   try {
     const res = await window.pywebview.api.my_shops_refresh(vendorId ?? null);
     if (handleApiAuth(res)) return;
     if (!res.ok) {
-      toast(res.error || "Falha ao atualizar.");
+      if (!silent) toast(res.error || "Falha ao atualizar.");
       return;
     }
     MYSHOPS = res.shops || [];
     renderMyShopsList();
-    toast(vendorId ? "Loja atualizada." : "Lojas atualizadas.");
+    toastMyShopsRelinked(res.relinked);
+    if (!silent) toast(vendorId ? "Loja atualizada." : "Lojas atualizadas.");
   } catch (err) {
     toast("Erro: " + String(err));
   } finally {
@@ -4293,11 +4310,16 @@ function renderMyShopDetailModal(modal, res) {
     try {
       const r = await window.pywebview.api.my_shops_refresh(s.vendor_id);
       if (handleApiAuth(r)) return;
+      let vid = s.vendor_id;
       if (r.ok) {
         MYSHOPS = r.shops || [];
         renderMyShopsList();
+        toastMyShopsRelinked(r.relinked);
+        // Servidor reiniciou: a loja ganhou um ID novo
+        const moved = (r.relinked || []).find((x) => Number(x.old_vendor_id) === Number(vid));
+        if (moved) vid = moved.vendor_id;
       }
-      await loadMyShopDetailInto(modal, s.vendor_id);
+      await loadMyShopDetailInto(modal, vid);
     } finally {
       btn.disabled = false;
     }
@@ -4319,6 +4341,67 @@ function renderMyShopDetailModal(modal, res) {
       }
     });
   });
+}
+
+// Monitorar pelo nome do personagem (a loja é seguida mesmo trocando de ID)
+function openMyShopsCharModal() {
+  const stack = vendorShopStack();
+  if (!stack) return;
+  const modal = document.createElement("div");
+  modal.className = "vendor-shop-modal myshops-locate-modal";
+  modal.innerHTML = `
+    <div class="vshop-head">
+      <div class="vshop-meta" style="flex:1">
+        <h3>Monitorar por personagem</h3>
+        <div class="vshop-sub">Digite o nome exato do personagem que está com a loja aberta. O app segue a loja dele mesmo depois de reinícios do servidor.</div>
+      </div>
+      <button type="button" class="vshop-close" aria-label="Fechar">×</button>
+    </div>
+    <div class="vshop-body">
+      <div class="home-catalog-field search-accent myshops-locate-field">
+        <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="msc-input" type="text" placeholder="Nome do personagem…" autocomplete="off" />
+        <button type="button" id="msc-add" class="btn-catalog-go"><span class="btn-catalog-label">Monitorar</span></button>
+      </div>
+      <div id="msc-status" class="msl-results"></div>
+    </div>`;
+  stack.appendChild(modal);
+  syncVendorShopLayer();
+  bindVendorShopModal(modal);
+
+  const input = modal.querySelector("#msc-input");
+  const btn = modal.querySelector("#msc-add");
+  const status = modal.querySelector("#msc-status");
+  const submit = async () => {
+    const name = input.value.trim();
+    if (!name) {
+      input.focus();
+      return;
+    }
+    btn.disabled = true;
+    status.innerHTML = `<div class="drawer-state"><div class="spinner"></div>Procurando a loja de ${escapeHtml(name)}…</div>`;
+    try {
+      const res = await window.pywebview.api.my_shops_add_char(name);
+      if (handleApiAuth(res)) return;
+      if (!res.ok) {
+        status.innerHTML = `<div class="drawer-state err">${escapeHtml(res.error || "Não foi possível monitorar.")}</div>`;
+        return;
+      }
+      MYSHOPS = res.shops || [];
+      renderMyShopsList();
+      toast(`Monitorando a loja de ${name}.`);
+      modal.querySelector(".vshop-close")?.click();
+    } catch (err) {
+      status.innerHTML = `<div class="drawer-state err">Erro: ${escapeHtml(String(err))}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  btn.addEventListener("click", submit);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submit();
+  });
+  input.focus();
 }
 
 // Localizar a própria loja pesquisando um item que ela vende

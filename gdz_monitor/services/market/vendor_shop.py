@@ -199,6 +199,41 @@ def parse_viewshop_html(html: str, *, base_url: str = BASE_URL) -> dict:
     }
 
 
+def parse_vending_index_html(html: str) -> List[int]:
+    """IDs das lojas (viewshop) listadas na página Hero Comércio (?module=vending)."""
+    from bs4 import BeautifulSoup
+
+    if not (html or "").strip():
+        return []
+    soup = BeautifulSoup(html, "html.parser")
+    ids: List[int] = []
+    for a in soup.find_all("a", href=True):
+        href = a.get("href", "")
+        if "viewshop" not in href.lower():
+            continue
+        vid = extract_vendor_id(href)
+        if vid and vid not in ids:
+            ids.append(vid)
+    return ids
+
+
+def search_vendor_ids_by_char(char_name, *, force_refresh: bool = True) -> List[int]:
+    """
+    Lojas abertas cujo personagem contém ``char_name`` (filtro do próprio site;
+    casa por trecho do nome — quem chama confere o nome exato no viewshop).
+    """
+    from urllib.parse import quote
+
+    from gdz_monitor.services.market.stores_scraper import HerosagaScraper
+
+    name = str(char_name or "").strip()
+    if not name:
+        return []
+    url = f"{BASE_URL}/?module=vending&action=index&char_name={quote(name)}"
+    html = HerosagaScraper()._fetch_url(url, timeout=25, force_refresh=force_refresh)
+    return parse_vending_index_html(html or "")
+
+
 def fetch_vendor_shop(vendor_id, *, force_refresh: bool = False) -> dict:
     from gdz_monitor.services.market.stores_scraper import HerosagaScraper
 
