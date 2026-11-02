@@ -268,11 +268,6 @@ def search_vendor_ids_by_char(char_name, *, force_refresh: bool = True) -> List[
     return parse_vending_index_html(html or "")
 
 
-def item_may_have_grade(description) -> bool:
-    """Itens com grade de encantamento listam o bônus por grade na descrição."""
-    return bool(re.search(r"\bgrade\b", str(description or ""), re.I))
-
-
 def annotate_stores_with_grade(
     item_id,
     stores: List[dict],

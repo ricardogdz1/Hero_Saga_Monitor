@@ -3,7 +3,6 @@
 from gdz_monitor.services.market.my_shops import diff_shop, snapshot_from_shop
 from gdz_monitor.services.market.vendor_shop import (
     annotate_stores_with_grade,
-    item_may_have_grade,
     normalize_grade,
     parse_viewshop_html,
 )
@@ -44,12 +43,6 @@ def test_viewshop_le_grade_e_vazio_sem_grade():
 def test_normalize_grade_aceita_so_grades_validas():
     assert [normalize_grade(g) for g in ("ss", "Grade A", " r ", "Nenhum", "", None, "E")] == [
         "SS", "A", "R", "", "", "", ""]
-
-
-def test_item_may_have_grade_pela_descricao():
-    assert item_may_have_grade("[Bônus por Grade]\n[Grade D]: ATQ +5")
-    assert not item_may_have_grade("Restaura 50 HP. Upgrade-free.")
-    assert not item_may_have_grade("")
 
 
 def test_annotate_casa_loja_por_refino_e_preco():

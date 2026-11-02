@@ -53,7 +53,7 @@ from gdz_monitor.external.item_icon_cache import (
 from gdz_monitor.services.market.item_search import ItemSearchService
 from gdz_monitor.services.market.monitored import splice_category_block
 from gdz_monitor.services.market.search_history import append_search as _append_search
-from gdz_monitor.services.market.vendor_shop import annotate_stores_with_grade, item_may_have_grade
+from gdz_monitor.services.market.vendor_shop import annotate_stores_with_grade
 from gdz_monitor.app.alert_worker import get_alert_worker
 from gdz_monitor.app.discord_login import open_discord_login_window
 
@@ -476,7 +476,8 @@ class Api:
 
         stores = stores or []
         meta = meta or {}
-        if stores and item_may_have_grade(meta.get("item_description")):
+        # A descrição nem sempre cita a grade: toda loja é conferida no viewshop.
+        if stores:
             try:
                 annotate_stores_with_grade(iid, stores)
             except HerosagaAuthRequired:

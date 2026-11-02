@@ -357,11 +357,13 @@ def scenario_item_grade() -> dict:
     r.check("loja com grade B", (by_shop.get("Loja A") or {}).get("grade") == "B", json.dumps(d.get("stores"), ensure_ascii=False))
     r.check("loja sem grade fica vazia", (by_shop.get("Loja B") or {}).get("grade") == "")
 
-    meta = {"item_description": "Poção comum."}
-    chamadas = []
-    vs.fetch_vendor_shop = lambda vid, force_refresh=False: chamadas.append(vid) or vitrines.get(int(vid), {"ok": False})
-    d = r.call("get_item_detail item sem grade", lambda: api.get_item_detail(501)) or {}
-    r.check("item sem grade não abre lojas", not chamadas and all(s.get("grade") == "" for s in d.get("stores") or []))
+    # Regressão: a grade só aparecia ao abrir a loja quando a descrição não citava "Grade"
+    # (ex.: Dim Glacier Gatling Gun, Yorscalp Executioner's Circlet).
+    meta = {"item_description": "Refine Level +7: ATK +5%."}
+    d = r.call("get_item_detail descrição sem 'Grade'", lambda: api.get_item_detail(470176)) or {}
+    by_shop = {s.get("shop"): s for s in d.get("stores") or []}
+    r.check("grade aparece no 1º clique mesmo sem 'Grade' na descrição",
+            (by_shop.get("Loja A") or {}).get("grade") == "B", json.dumps(d.get("stores"), ensure_ascii=False))
 
     shop = r.call("get_vendor_shop com grade", lambda: api.get_vendor_shop(11)) or {}
     r.check("vitrine traz a grade", [i.get("grade") for i in shop.get("items") or []] == ["B"])
