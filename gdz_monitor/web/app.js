@@ -214,6 +214,7 @@ const ROUTES = {
   loot: renderLoot,
   alerts: renderAlerts,
   "drop-calc": renderDropCalc,
+  craft: renderCraft,
   config: renderConfig,
 };
 
@@ -3639,6 +3640,8 @@ function closeDetail() {
   _histData = null;
   _histCur = null;
   _histUserPickedCur = false;
+  _histSource = null;
+  _histListingsPending = null;
   _histPeriod = "30d";
   _histDisplayLimit = 10;
   document.getElementById("drawer").classList.remove("open");
@@ -5330,7 +5333,11 @@ async function openDetail(item) {
           <div class="sec-label">Lojas online</div>
           <div id="d-stores"><div class="drawer-state"><div class="spinner"></div>Buscando lojas ao vivo…</div></div>
           <div class="sec-row">
-            <span class="sec-label">Vendas por moeda</span>
+            <span class="sec-label">Histórico de</span>
+            <div class="hist-tabs" id="hist-source-tabs"></div>
+          </div>
+          <div class="sec-row">
+            <span class="sec-label">Moeda</span>
             <div class="cur-tabs" id="cur-tabs"></div>
           </div>
           <div class="sec-row hist-filters">
@@ -5339,7 +5346,7 @@ async function openDetail(item) {
           </div>
           <div id="d-chart" class="hist-box"><div class="drawer-state"><div class="spinner"></div>Carregando gráfico…</div></div>
           <div class="sec-row hist-filters hist-sales-head">
-            <span class="sec-label">Histórico das vendas</span>
+            <span class="sec-label" id="hist-list-label">Histórico das vendas</span>
             <div class="hist-tabs" id="hist-limit-tabs"></div>
           </div>
           <div id="d-sales"><div class="drawer-state"><div class="spinner"></div>Carregando vendas…</div></div>
@@ -5356,6 +5363,8 @@ async function openDetail(item) {
   _drawerId = item.id;
   _histCur = null;
   _histUserPickedCur = false;
+  _histSource = null;
+  _histListingsPending = null;
   _histPeriod = "30d";
   _histDisplayLimit = 10;
   _histData = null;
@@ -5384,6 +5393,7 @@ async function loadDetailStores(item, reqId) {
       return;
     }
     renderDetailStores(storesEl, d.stores);
+    refreshDetailListings(reqId);
     loadDetailStoreGrades(item.id, reqId);
   } catch (err) {
     const storesEl = document.getElementById("d-stores");
@@ -5428,6 +5438,11 @@ const HIST_LIMIT_ORDER = [10, 30, 50];
 let _histData = null;
 let _histCur = null;
 let _histUserPickedCur = false;
+// "listings" = preços anunciados guardados pelo app; "sales" = vendas do site.
+let _histSource = null;
+// Anúncios que chegaram antes do histórico (lojas responderam primeiro).
+let _histListingsPending = null;
+const HIST_SOURCE_LABEL = { listings: "Anúncios", sales: "Vendas" };
 let _histPeriod = "30d";
 let _histDisplayLimit = 10;
 
@@ -5490,8 +5505,13 @@ function buildChartPoints(entries) {
     .map((e) => ({ t: e.date, price: Number(e.price) || 0 }));
 }
 
+function histBlock(cur) {
+  const src = _histSource === "listings" ? _histData?.listings : _histData;
+  return src?.currencies?.[cur] || null;
+}
+
 function histCurrencyCount(cur, period) {
-  const block = _histData?.currencies?.[cur];
+  const block = histBlock(cur);
   const entries = block?.entries || block?.sales || [];
   return filterEntriesByPeriod(entries, period || _histPeriod).length;
 }
@@ -5526,6 +5546,7 @@ async function loadDetailHistory(reqId) {
     const tabs = document.getElementById("cur-tabs");
     if (!h.ok) {
       if (tabs) tabs.innerHTML = "";
+      document.getElementById("hist-source-tabs")?.replaceChildren();
       document.getElementById("hist-period-tabs")?.replaceChildren();
       document.getElementById("hist-limit-tabs")?.replaceChildren();
       if (cb) cb.innerHTML = `<div class="chart-empty">Sem histórico (${escapeHtml(h.error || "erro")}).</div>`;
@@ -5533,9 +5554,16 @@ async function loadDetailHistory(reqId) {
       return;
     }
     _histData = h;
-    if (!_histUserPickedCur || !_histCur) {
-      _histCur = h.default || "zeny";
+    if (_histListingsPending) {
+      h.listings = _histListingsPending;
+      _histListingsPending = null;
+      if (Object.values(h.listings.currencies || {}).some((b) => b.count)) h.default_source = "listings";
     }
+    if (!_histSource) _histSource = h.default_source || "sales";
+    if (!_histUserPickedCur || !_histCur) {
+      _histCur = (_histSource === "listings" ? h.listings?.default : h.default) || "zeny";
+    }
+    renderHistSourceTabs();
     renderCurTabs();
     renderHistPeriodTabs();
     renderHistLimitTabs();
@@ -5545,6 +5573,46 @@ async function loadDetailHistory(reqId) {
     const cb = document.getElementById("d-chart");
     if (cb) cb.innerHTML = `<div class="chart-empty">Erro no histórico.</div>`;
   }
+}
+
+// A consulta de lojas grava uma foto nova dos anúncios: atualiza só essa parte.
+async function refreshDetailListings(reqId) {
+  try {
+    const l = await window.pywebview.api.get_listing_history(reqId);
+    if (reqId !== currentDrawerId() || !l?.ok) return;
+    if (!_histData) { _histListingsPending = l.listings; return; }
+    _histData.listings = l.listings;
+    const has = Object.values(l.listings?.currencies || {}).some((b) => b.count);
+    if (has && _histSource !== "listings" && !_histUserPickedCur && !(_histData.currencies?.[_histCur]?.count)) {
+      _histSource = "listings";
+      _histCur = l.listings.default || "zeny";
+    }
+    renderHistSourceTabs();
+    renderCurTabs();
+    renderHistoryFor(_histCur);
+  } catch (_) { /* histórico de anúncios é complementar */ }
+}
+
+function renderHistSourceTabs() {
+  const tabs = document.getElementById("hist-source-tabs");
+  if (!tabs || !_histData) return;
+  tabs.innerHTML = ["listings", "sales"].map((src) => {
+    const active = src === _histSource ? " active" : "";
+    const tip = src === "listings"
+      ? "Preços anunciados nas lojas, guardados pelo app a cada consulta"
+      : "Vendas registradas pelo site";
+    return `<button type="button" class="hist-tab${active}" data-src="${src}" title="${tip}">${HIST_SOURCE_LABEL[src]}</button>`;
+  }).join("");
+  tabs.querySelectorAll(".hist-tab").forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (b.dataset.src === _histSource) return;
+      _histSource = b.dataset.src;
+      renderHistSourceTabs();
+      renderCurTabs();
+      renderHistoryFor(_histCur);
+    }));
 }
 
 function renderHistPeriodTabs() {
@@ -5599,8 +5667,11 @@ function renderCurTabs() {
 function renderHistoryFor(cur) {
   const cb = document.getElementById("d-chart");
   const sb = document.getElementById("d-sales");
-  const block = _histData && _histData.currencies ? _histData.currencies[cur] : null;
+  const block = _histData ? histBlock(cur) : null;
   const label = CURRENCY[cur] || CURRENCY.zeny;
+  const isListings = _histSource === "listings";
+  const listLabel = document.getElementById("hist-list-label");
+  if (listLabel) listLabel.textContent = isListings ? "Preços anunciados (menor · mediana)" : "Histórico das vendas";
   const allEntries = (block && (block.entries || block.sales)) || [];
   const filtered = filterEntriesByPeriod(allEntries, _histPeriod);
   const sortedDesc = filtered.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -5612,12 +5683,14 @@ function renderHistoryFor(cur) {
 
   if (cb) {
     if (!total) {
-      cb.innerHTML = `<div class="chart-empty">Sem vendas nesta moeda (${escapeHtml(periodLabel)}).</div>`;
+      cb.innerHTML = isListings
+        ? `<div class="chart-empty">Sem anúncios guardados nesta moeda (${escapeHtml(periodLabel)}). O app guarda os preços sempre que consulta as lojas do item.</div>`
+        : `<div class="chart-empty">Sem vendas nesta moeda (${escapeHtml(periodLabel)}).</div>`;
     } else {
       cb.innerHTML = `
         ${priceChart(points, cur)}
         <div class="stats">
-          ${statBox("Último", st.last || 0, cur)}
+          ${statBox(isListings ? "Menor atual" : "Último", st.last || 0, cur)}
           ${statBox("Mínimo", st.min || 0, cur)}
           ${statBox("Médio", st.avg || 0, cur)}
           ${statBox("Máximo", st.max || 0, cur)}
@@ -5626,7 +5699,18 @@ function renderHistoryFor(cur) {
   }
   if (sb) {
     if (!shown.length) {
-      sb.innerHTML = `<div class="chart-empty">Sem vendas registadas nesta moeda (${escapeHtml(periodLabel)}).</div>`;
+      sb.innerHTML = `<div class="chart-empty">Sem ${isListings ? "anúncios guardados" : "vendas registadas"} nesta moeda (${escapeHtml(periodLabel)}).</div>`;
+    } else if (isListings) {
+      const rows = shown.map((s) => `
+      <div class="sale-row">
+        <div class="sl">
+          <div class="sl-when">${escapeHtml(shortDate(s.date))}</div>
+          <div class="sl-who">${s.n} anúncio${s.n === 1 ? "" : "s"} · ${s.qty} un. à venda</div>
+        </div>
+        <div class="sl-pr" style="color:${COLOR[cur]}">${label.fmt(s.price)} · ${label.fmt(s.med)} ${label.label}</div>
+      </div>`).join("");
+      const prefix = total > shown.length ? `Mostrando ${shown.length} de ` : "";
+      sb.innerHTML = rows + `<div class="hist-foot">${prefix}${total} registro${total === 1 ? "" : "s"} (${escapeHtml(periodLabel)})</div>`;
     } else {
       const rows = shown.map((s) => `
       <div class="sale-row">
@@ -5779,6 +5863,261 @@ document.addEventListener("keydown", (e) => {
   if (_notifyDrawerOpen) closeNotifyDrawer();
   else closeDetail();
 });
+
+// ── Lucro por Craft ────────────────────────────────────────
+let CRAFT = { rows: [], filter: "", skill: "", onlyProfit: false, open: null, sort: "profit_batch" };
+let _craftPollTimer = null;
+
+const CRAFT_SORTS = {
+  profit_batch: { label: "Lucro por lote", get: (r) => r.profit_batch },
+  profit_unit: { label: "Lucro por unidade", get: (r) => r.profit_unit },
+  margin: { label: "Margem %", get: (r) => r.margin },
+};
+
+function fmtZ(v) {
+  return v == null ? "—" : `${full(Math.round(Number(v)))} Z`;
+}
+
+function craftAgeLabel(iso) {
+  if (!iso) return "nunca coletado";
+  const ms = parseSaleDateMs(iso);
+  if (ms == null) return iso;
+  const h = (Date.now() - ms) / 3600e3;
+  const when = formatAlertTimestamp(iso) || iso;
+  return h < 1 ? `atualizado há ${Math.max(1, Math.round(h * 60))} min (${when})` : `atualizado em ${when}`;
+}
+
+async function renderCraft() {
+  head().innerHTML = `
+    <div class="ph-title">
+      <h2>Lucro por Craft</h2>
+      <p id="cf-sub">Custo dos materiais × preço de venda (menor anúncio em zeny). Coleta automática 1x por dia.</p>
+    </div>
+    <div class="ph-actions">
+      <div class="search">
+        <svg viewBox="0 0 24 24" class="search-ic"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="cf-search" type="text" placeholder="Filtrar receita ou material…" autocomplete="off" value="${escapeHtml(CRAFT.filter)}" />
+      </div>
+      <button id="cf-run" class="lbtn ghost" type="button" title="Consultar agora as lojas de todos os produtos e materiais">Atualizar agora</button>
+      <div class="count-pill"><span id="cf-status">…</span></div>
+    </div>`;
+  view().innerHTML = '<div class="sp-state"><div class="spinner"></div>Calculando lucros…</div>';
+  document.getElementById("cf-search").addEventListener("input", (e) => {
+    CRAFT.filter = e.target.value;
+    drawCraft();
+  });
+  document.getElementById("cf-run").addEventListener("click", runCraftNow);
+  await loadCraft();
+}
+
+async function loadCraft() {
+  try {
+    const d = await window.pywebview.api.get_craft_report();
+    if (CURRENT !== "craft") return;
+    if (!d || !d.ok) {
+      view().innerHTML = `<div class="sp-state err">${escapeHtml((d && d.error) || "Erro ao calcular")}</div>`;
+      return;
+    }
+    applyCraftData(d);
+  } catch (err) {
+    if (CURRENT === "craft") view().innerHTML = `<div class="sp-state err">${escapeHtml(String(err))}</div>`;
+  }
+}
+
+function applyCraftData(d) {
+  CRAFT.rows = d.rows || [];
+  CRAFT.generatedAt = d.generated_at || "";
+  CRAFT.recipeCount = d.recipe_count || CRAFT.rows.length;
+  updateCraftStatus(d.status || {});
+  drawCraft();
+  if (d.status && d.status.running) pollCraftStatus();
+}
+
+function updateCraftStatus(st) {
+  const btn = document.getElementById("cf-run");
+  if (st.running) {
+    setStatus("cf-status", st.total ? `coletando ${st.done}/${st.total}` : "coletando…");
+    if (btn) { btn.disabled = true; btn.textContent = "Coletando…"; }
+  } else {
+    const n = CRAFT.rows.filter((r) => r.complete && r.profit_batch > 0).length;
+    setStatus("cf-status", CRAFT.generatedAt ? `${n} com lucro` : "sem dados");
+    if (btn) { btn.disabled = false; btn.textContent = "Atualizar agora"; }
+  }
+  const sub = document.getElementById("cf-sub");
+  if (sub) {
+    const err = st.error ? ` · última coleta falhou: ${st.error}` : "";
+    sub.textContent = `${CRAFT.recipeCount || 0} receitas da wiki · ${craftAgeLabel(CRAFT.generatedAt)} · coleta automática 1x por dia${err}`;
+  }
+}
+
+async function runCraftNow() {
+  try {
+    const r = await window.pywebview.api.run_craft_now();
+    if (!r.started) toast("Já existe uma coleta em andamento");
+    updateCraftStatus({ ...(r.status || {}), running: true });
+    pollCraftStatus();
+  } catch (err) {
+    toast("Erro: " + String(err));
+  }
+}
+
+function pollCraftStatus() {
+  clearTimeout(_craftPollTimer);
+  _craftPollTimer = setTimeout(async () => {
+    if (CURRENT !== "craft") return;
+    try {
+      const s = await window.pywebview.api.get_craft_status();
+      if (CURRENT !== "craft") return;
+      if (s.status && s.status.running) {
+        updateCraftStatus(s.status);
+        pollCraftStatus();
+      } else {
+        await loadCraft();
+        if (s.status && s.status.error) toast("Coleta falhou: " + s.status.error);
+        else toast("Lucros por craft atualizados");
+      }
+    } catch (_) { pollCraftStatus(); }
+  }, 3000);
+}
+
+function craftFilteredRows() {
+  const term = CRAFT.filter.trim().toLowerCase();
+  const sortGet = (CRAFT_SORTS[CRAFT.sort] || CRAFT_SORTS.profit_batch).get;
+  return CRAFT.rows
+    .filter((r) => !CRAFT.skill || r.skill === CRAFT.skill)
+    .filter((r) => !CRAFT.onlyProfit || (r.complete && r.profit_batch > 0))
+    .filter((r) => !term
+      || r.product_name.toLowerCase().includes(term)
+      || String(r.product_id) === term
+      || r.ingredients.some((i) => i.name.toLowerCase().includes(term)))
+    .slice()
+    .sort((a, b) => {
+      const va = sortGet(a), vb = sortGet(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return vb - va;
+    });
+}
+
+function drawCraft() {
+  if (CURRENT !== "craft") return;
+  const skills = [...new Set(CRAFT.rows.map((r) => r.skill))];
+  const rows = craftFilteredRows();
+  const noData = !CRAFT.generatedAt;
+  const toolbar = `
+    <div class="cf-toolbar">
+      <select id="cf-skill" class="cf-select" title="Habilidade">
+        <option value="">Todas as habilidades</option>
+        ${skills.map((s) => `<option value="${escapeHtml(s)}"${s === CRAFT.skill ? " selected" : ""}>${escapeHtml(s)}</option>`).join("")}
+      </select>
+      <select id="cf-sort" class="cf-select" title="Ordenar por">
+        ${Object.entries(CRAFT_SORTS).map(([k, v]) => `<option value="${k}"${k === CRAFT.sort ? " selected" : ""}>Ordenar: ${v.label}</option>`).join("")}
+      </select>
+      <label class="cf-check"><input type="checkbox" id="cf-only"${CRAFT.onlyProfit ? " checked" : ""}> Só com lucro</label>
+      <span class="cf-hint">Preços: menor anúncio em zeny (itens sem refino/carta). Clique numa receita para ajustar rendimento, chance ou preço manual (ex.: material de NPC).</span>
+    </div>`;
+  const empty = noData
+    ? `<div class="sp-state">Ainda não há preços coletados. Clique em <b>Atualizar agora</b> — a coleta consulta as lojas de ~${CRAFT.rows.length ? new Set(CRAFT.rows.flatMap((r) => [r.product_id, ...r.ingredients.map((i) => i.id)])).size : 0} itens e leva alguns minutos.</div>`
+    : (!rows.length ? '<div class="sp-state">Nenhuma receita com esses filtros.</div>' : "");
+  const table = rows.length && !noData ? `
+    <div class="cf-table">
+      <div class="cf-row cf-head">
+        <div>Produto</div><div>Custo/un</div><div>Venda/un</div><div>Lucro/un</div><div>Margem</div><div>Lucro/lote</div>
+      </div>
+      ${rows.map(craftRowHtml).join("")}
+    </div>` : "";
+  view().innerHTML = `<div class="cf-page">${toolbar}${empty}${table}</div>`;
+
+  document.getElementById("cf-skill").addEventListener("change", (e) => { CRAFT.skill = e.target.value; drawCraft(); });
+  document.getElementById("cf-sort").addEventListener("change", (e) => { CRAFT.sort = e.target.value; drawCraft(); });
+  document.getElementById("cf-only").addEventListener("change", (e) => { CRAFT.onlyProfit = e.target.checked; drawCraft(); });
+  view().querySelectorAll(".cf-row[data-key]").forEach((rowEl) => {
+    rowEl.addEventListener("click", () => {
+      CRAFT.open = CRAFT.open === rowEl.dataset.key ? null : rowEl.dataset.key;
+      drawCraft();
+    });
+  });
+  bindCraftDetail();
+}
+
+function craftProfitClass(v) {
+  if (v == null) return "cf-na";
+  return v > 0 ? "cf-pos" : (v < 0 ? "cf-neg" : "");
+}
+
+function craftRowHtml(r) {
+  const open = CRAFT.open === r.key;
+  const margin = r.margin == null ? "—" : `${(r.margin * 100).toFixed(0)}%`;
+  const missing = r.missing.length
+    ? `<div class="cf-miss">sem preço: ${escapeHtml(r.missing.join(", "))}</div>` : "";
+  const sell = r.sell_price == null
+    ? '<span class="cf-na">sem anúncio</span>'
+    : `${fmtZ(r.sell_price)}<div class="cf-sub">${r.sell_source === "manual" ? "manual" : `${r.product_listings} anúncio${r.product_listings === 1 ? "" : "s"} · ${r.product_on_sale} un.`}</div>`;
+  return `
+    <div class="cf-row${open ? " open" : ""}" data-key="${escapeHtml(r.key)}">
+      <div class="cf-prod">
+        <div class="cf-ic">${r.icon ? `<img src="${r.icon}" alt="">` : ""}</div>
+        <div><div class="cf-name">${escapeHtml(r.product_name)}</div>
+        <div class="cf-sub">${escapeHtml(r.skill)} · ${r.expected_units.toFixed(1).replace(".0", "")} un./tentativa</div>${missing}</div>
+      </div>
+      <div>${fmtZ(r.cost_unit)}</div>
+      <div>${sell}</div>
+      <div class="${craftProfitClass(r.profit_unit)}">${fmtZ(r.profit_unit)}</div>
+      <div class="${craftProfitClass(r.margin)}">${margin}</div>
+      <div class="${craftProfitClass(r.profit_batch)}"><b>${fmtZ(r.profit_batch)}</b></div>
+    </div>
+    ${open ? craftDetailHtml(r) : ""}`;
+}
+
+function craftDetailHtml(r) {
+  const ings = r.ingredients.map((i) => `
+    <div class="cf-ing">
+      <div class="cf-ing-name">${i.qty}× ${escapeHtml(i.name)} <span class="cf-sub">#${i.id}</span></div>
+      <div class="cf-sub">${i.source === "mercado" ? `${i.listings} anúncio${i.listings === 1 ? "" : "s"} · ${i.on_sale} un.` : (i.source === "manual" ? "preço manual" : "sem anúncio")}</div>
+      <div>${fmtZ(i.unit_price)}/un</div>
+      <div>${fmtZ(i.subtotal)}</div>
+      <input class="cf-input cf-manual" type="number" min="0" step="1" data-id="${i.id}" placeholder="preço manual" value="${i.source === "manual" ? i.unit_price : ""}" title="Preço manual (ex.: comprado no NPC). Vazio = usar o mercado.">
+      <button class="lbtn ghost cf-open-item" type="button" data-id="${i.id}" data-name="${escapeHtml(i.name)}">Ver</button>
+    </div>`).join("");
+  return `
+    <div class="cf-detail" data-key="${escapeHtml(r.key)}">
+      <div class="cf-params">
+        <label>Rendimento por tentativa <input class="cf-input" id="cf-yield" type="number" min="0.1" step="0.1" value="${r.yield}"></label>
+        <label>Chance de sucesso (%) <input class="cf-input" id="cf-chance" type="number" min="1" max="100" step="1" value="${Math.round(r.chance * 100)}"></label>
+        <button class="lbtn ghost" id="cf-params-save" type="button">Salvar</button>
+        <button class="lbtn ghost" id="cf-params-reset" type="button" title="Voltar ao padrão da habilidade">Padrão</button>
+        <button class="lbtn ghost cf-open-item" type="button" data-id="${r.product_id}" data-name="${escapeHtml(r.product_name)}">Ver produto</button>
+      </div>
+      <div class="cf-ings">${ings}</div>
+      <div class="cf-total">Custo do lote: <b>${fmtZ(r.batch_cost)}</b> · rende em média ${r.expected_units.toFixed(2).replace(/\.?0+$/, "")} un. · venda pela mediana: ${fmtZ(r.sell_median)}</div>
+    </div>`;
+}
+
+function bindCraftDetail() {
+  const det = view().querySelector(".cf-detail");
+  if (!det) return;
+  const key = det.dataset.key;
+  det.addEventListener("click", (e) => e.stopPropagation());
+  det.querySelectorAll(".cf-manual").forEach((inp) => {
+    inp.addEventListener("change", async () => {
+      const d = await window.pywebview.api.set_craft_manual_price(Number(inp.dataset.id), inp.value === "" ? null : Number(inp.value));
+      if (d && d.ok) applyCraftData(d); else toast((d && d.error) || "Erro ao salvar");
+    });
+  });
+  const saveParams = async (reset) => {
+    const y = reset ? null : document.getElementById("cf-yield").value;
+    const c = reset ? null : document.getElementById("cf-chance").value;
+    const d = await window.pywebview.api.set_craft_recipe_params(key, y === "" ? null : y, c === "" ? null : c);
+    if (d && d.ok) { applyCraftData(d); toast(reset ? "Receita voltou ao padrão" : "Receita ajustada"); }
+    else toast((d && d.error) || "Erro ao salvar");
+  };
+  document.getElementById("cf-params-save").addEventListener("click", () => saveParams(false));
+  document.getElementById("cf-params-reset").addEventListener("click", () => saveParams(true));
+  det.querySelectorAll(".cf-open-item").forEach((b) => {
+    b.addEventListener("click", () => openDetail({ id: Number(b.dataset.id), name: b.dataset.name, icon: "", prices: {} }));
+  });
+}
 
 async function boot() {
   try {

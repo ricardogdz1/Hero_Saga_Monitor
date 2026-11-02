@@ -49,6 +49,9 @@ DOC_LOOT_GROUPS = "loot_groups"
 DOC_BUILDS = "builds"
 DOC_ALERT_NOTIFICATIONS = "alert_notifications"
 DOC_DROP_ITEM_ID_CACHE = "drop_item_id_cache"
+DOC_LISTING_HISTORY_PREFIX = "listing_history:"  # + item_id (um documento por item)
+DOC_CRAFT_REPORT = "craft_report"
+DOC_CRAFT_CONFIG = "craft_config"
 
 # Namespaces de imagens
 IMG_ITEM_ICON = "item_icon"

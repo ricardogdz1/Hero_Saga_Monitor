@@ -61,6 +61,17 @@ def _idle_worker(*a, **k):
 
 api_mod.get_alert_worker = _idle_worker
 
+_orig_craft_runner = api_mod.get_craft_runner
+
+
+def _idle_craft_runner(*a, **k):
+    runner = _orig_craft_runner(*a, **k)
+    runner.start_daily = lambda *a, **k: None  # sem agendamento diário no QA
+    return runner
+
+
+api_mod.get_craft_runner = _idle_craft_runner
+
 
 def _safe_json(value):
     """Garante que a resposta atravessa a ponte JS (JSON estrito, sem NaN)."""
@@ -397,6 +408,77 @@ def scenario_item_grade() -> dict:
     return {"steps": r.steps}
 
 
+def scenario_listings_and_craft() -> dict:
+    """Histórico de preços anunciados no detalhe + aba Lucro por Craft com coleta e ajustes."""
+    from gdz_monitor.services import craft_profit
+    from gdz_monitor.services.market import listing_history
+
+    api = api_mod.Api()
+    r = Recorder()
+
+    # Histórico de anúncios: o site não tem vendas (rede bloqueada), mas os anúncios guardados aparecem.
+    listing_history.record_listing_snapshot(501, [
+        {"price": 50, "sale_type": "zeny", "quantity": 10},
+        {"price": 70, "sale_type": "zeny", "quantity": 1},
+    ])
+    h = r.call("get_price_history com anúncios guardados", lambda: api.get_price_history(501)) or {}
+    r.check("fonte padrão = anúncios", h.get("default_source") == "listings", str(h.get("default_source")))
+    z = ((h.get("listings") or {}).get("currencies") or {}).get("zeny") or {}
+    r.check("anúncio guardado com menor preço e mediana",
+            [(e.get("price"), e.get("med"), e.get("n")) for e in z.get("entries") or []] == [(50, 60, 2)],
+            json.dumps(z, ensure_ascii=False))
+    h = r.call("get_price_history sem anúncios", lambda: api.get_price_history(999999)) or {}
+    r.check("sem anúncios = fonte vendas", h.get("default_source") == "sales", str(h.get("default_source")))
+    lh = r.call("get_listing_history", lambda: api.get_listing_history(501)) or {}
+    r.check("get_listing_history traz a moeda padrão", (lh.get("listings") or {}).get("default") == "zeny")
+    r.call("get_listing_history id inválido", lambda: api.get_listing_history("abc"), expect_ok=False)
+
+    # Lucro por Craft
+    rep = r.call("get_craft_report sem coleta", api.get_craft_report) or {}
+    r.check("todas as receitas listadas", len(rep.get("rows") or []) == len(craft_profit.load_recipes()) >= 80)
+    r.check("sem coleta = sem lucro calculado", not any(x.get("complete") for x in rep.get("rows") or []))
+
+    recipe = next(x for x in craft_profit.load_recipes() if x["product_id"] == 12114)  # Conversor de Fogo
+    precos = {12114: 5000, 990: 1000, 7433: 500}
+    consultados = []
+
+    def lojas(iid, name="", force_refresh=False):
+        consultados.append(iid)
+        p = precos.get(int(iid))
+        return ([{"price": p, "sale_type": "zeny", "quantity": 3}] if p else []), {}
+
+    api_mod.get_stores_from_item_page = lojas
+    api._craft.run_sync()
+    r.check("coleta consulta produtos e materiais", {12114, 990, 7433} <= set(consultados), str(len(consultados)))
+    rep = r.call("get_craft_report após coleta", api.get_craft_report) or {}
+    r.check("relatório datado e atual", bool(rep.get("generated_at")) and rep.get("stale") is False)
+    key = craft_profit.recipe_key(recipe)
+    row = next((x for x in rep.get("rows") or [] if x.get("key") == key), {})
+    # 1 Sangue Escarlate (1000) + 1 Pergaminho (500) = 1500 → vende 5000: lucro 3500
+    r.check("lucro do Conversor de Fogo", row.get("profit_unit") == 3500 and row.get("complete") is True,
+            json.dumps(row, ensure_ascii=False)[:400])
+    r.check("receitas completas vêm antes", (rep.get("rows") or [{}])[0].get("complete") is True)
+
+    rep = r.call("set_craft_manual_price", lambda: api.set_craft_manual_price(7433, 100)) or {}
+    row = next((x for x in rep.get("rows") or [] if x.get("key") == key), {})
+    r.check("preço manual entra no custo", row.get("cost_unit") == 1100, str(row.get("cost_unit")))
+    rep = r.call("set_craft_manual_price remove", lambda: api.set_craft_manual_price(7433, None)) or {}
+    row = next((x for x in rep.get("rows") or [] if x.get("key") == key), {})
+    r.check("sem preço manual volta ao mercado", row.get("cost_unit") == 1500, str(row.get("cost_unit")))
+    r.call("set_craft_manual_price id inválido", lambda: api.set_craft_manual_price("x", 1), expect_ok=False)
+
+    rep = r.call("set_craft_recipe_params", lambda: api.set_craft_recipe_params(key, 2, 50)) or {}
+    row = next((x for x in rep.get("rows") or [] if x.get("key") == key), {})
+    r.check("rendimento e chance ajustados", row.get("expected_units") == 1.0 and row.get("chance") == 0.5,
+            json.dumps({k: row.get(k) for k in ("yield", "chance", "expected_units")}))
+    r.call("set_craft_recipe_params padrão", lambda: api.set_craft_recipe_params(key, None, None))
+    r.call("set_craft_recipe_params chance inválida", lambda: api.set_craft_recipe_params(key, 1, 150), expect_ok=False)
+    r.call("set_craft_recipe_params receita inexistente", lambda: api.set_craft_recipe_params("x:1", 1, 50),
+           expect_ok=False)
+    r.call("get_craft_status", api.get_craft_status)
+    return {"steps": r.steps}
+
+
 def scenario_storage() -> dict:
     """Dados e imagens do programa vão para o banco SQLite; JSON antigos do HOME são migrados."""
     import glob
@@ -454,6 +536,7 @@ SCENARIOS = {
     "my_shops_relink": scenario_my_shops_relink,
     "item_grade": scenario_item_grade,
     "storage": scenario_storage,
+    "listings_and_craft": scenario_listings_and_craft,
 }
 
 if __name__ == "__main__":

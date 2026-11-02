@@ -19,3 +19,9 @@ def test_minhas_lojas_seguem_personagem_apos_reinicio(run_scenario):
 
 def test_grade_do_comercio_chega_a_ui(run_scenario):
     assert_steps(run_scenario("item_grade"))
+
+
+def test_historico_de_anuncios_e_lucro_por_craft(run_scenario):
+    """Anúncios guardados aparecem no detalhe sem vendas do site; aba craft coleta, calcula e aceita ajustes."""
+    assert_steps(run_scenario("listings_and_craft"))
+

@@ -1,0 +1,2199 @@
+{
+ "source": "https://wiki.rpgherosaga.com/guias/guia-de-criacoes",
+ "recipes": [
+  {
+   "skill": "Preparar Poção",
+   "product_id": 501,
+   "product_name": "Poção Vermelha",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 507,
+     "qty": 1,
+     "name": "Erva Vermelha"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 503,
+   "product_name": "Poção Amarela",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 508,
+     "qty": 1,
+     "name": "Erva Amarela"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 504,
+   "product_name": "Poção Branca",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 509,
+     "qty": 1,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 505,
+   "product_name": "Poção Azul",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 510,
+     "qty": 1,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 911,
+     "qty": 1,
+     "name": "Scell"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 605,
+   "product_name": "Analgésico",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 970,
+     "qty": 1,
+     "name": "Álcool"
+    },
+    {
+     "id": 708,
+     "qty": 1,
+     "name": "Menta"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 606,
+   "product_name": "Aloe Vera",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 518,
+     "qty": 1,
+     "name": "Mel"
+    },
+    {
+     "id": 704,
+     "qty": 1,
+     "name": "Aloés"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7142,
+   "product_name": "Embrião",
+   "ingredients": [
+    {
+     "id": 7141,
+     "qty": 1,
+     "name": "Orvalho de Yggdrasil"
+    },
+    {
+     "id": 7140,
+     "qty": 1,
+     "name": "Semente da Vida"
+    },
+    {
+     "id": 7143,
+     "qty": 1,
+     "name": "Cápsula da Criação"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 970,
+   "product_name": "Álcool",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 1,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 905,
+     "qty": 5,
+     "name": "Caule"
+    },
+    {
+     "id": 7033,
+     "qty": 5,
+     "name": "Esporo Venenoso"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7135,
+   "product_name": "Frasco de Fogo Grego",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 1059,
+     "qty": 1,
+     "name": "Tecido"
+    },
+    {
+     "id": 970,
+     "qty": 1,
+     "name": "Álcool"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7136,
+   "product_name": "Frasco de Ácido",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 929,
+     "qty": 1,
+     "name": "Coração Imortal"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7137,
+   "product_name": "Frasco de Planta",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 1032,
+     "qty": 2,
+     "name": "Flor de Planta Carnívora"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7138,
+   "product_name": "Frasco de Esfera Marinha",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 1050,
+     "qty": 1,
+     "name": "Tendões"
+    },
+    {
+     "id": 1051,
+     "qty": 1,
+     "name": "Neurônio"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 7139,
+   "product_name": "Frasco de Revestimento",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 1,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 950,
+     "qty": 1,
+     "name": "Coração de Sereia"
+    },
+    {
+     "id": 1044,
+     "qty": 1,
+     "name": "Presa de Zenorc"
+    },
+    {
+     "id": 970,
+     "qty": 1,
+     "name": "Álcool"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 545,
+   "product_name": "Poção Vermelha Compacta",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 1,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 501,
+     "qty": 1,
+     "name": "Poção Vermelha"
+    },
+    {
+     "id": 952,
+     "qty": 1,
+     "name": "Espinho de Cacto"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 546,
+   "product_name": "Poção Amarela Compacta",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 1,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 503,
+     "qty": 1,
+     "name": "Poção Amarela"
+    },
+    {
+     "id": 1017,
+     "qty": 1,
+     "name": "Bigodes de Toupeira"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 547,
+   "product_name": "Poção Branca Compacta",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 1,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 504,
+     "qty": 1,
+     "name": "Poção Branca"
+    },
+    {
+     "id": 1061,
+     "qty": 1,
+     "name": "Areia Estelar de Bruxa"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 12119,
+   "product_name": "Poção Anti-Água",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 717,
+     "qty": 1,
+     "name": "Gema Azul"
+    },
+    {
+     "id": 950,
+     "qty": 3,
+     "name": "Coração de Sereia"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 12121,
+   "product_name": "Poção Anti-Vento",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 717,
+     "qty": 1,
+     "name": "Gema Azul"
+    },
+    {
+     "id": 1057,
+     "qty": 3,
+     "name": "Pó de Traça"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 12120,
+   "product_name": "Poção Anti-Terra",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 715,
+     "qty": 1,
+     "name": "Gema Amarela"
+    },
+    {
+     "id": 7126,
+     "qty": 2,
+     "name": "Jellopy Tamanho Família"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Preparar Poção",
+   "product_id": 12118,
+   "product_name": "Poção Anti-Fogo",
+   "ingredients": [
+    {
+     "id": 1093,
+     "qty": 1,
+     "name": "Garrafa de Poção"
+    },
+    {
+     "id": 716,
+     "qty": 1,
+     "name": "Gema Vermelha"
+    },
+    {
+     "id": 1012,
+     "qty": 2,
+     "name": "Brasão"
+    },
+    {
+     "id": 7134,
+     "qty": 1,
+     "name": "Vasilha de Mistura"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.7
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 6210,
+   "product_name": "Semente de Planta Selvagem",
+   "ingredients": [
+    {
+     "id": 576,
+     "qty": 10,
+     "name": "Fruta Espinhosa"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 6211,
+   "product_name": "Semente de Planta Sanguessuga",
+   "ingredients": [
+    {
+     "id": 1033,
+     "qty": 10,
+     "name": "Raiz de Planta Carnívora"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 6212,
+   "product_name": "Esporo de Cogumelo Explosivo",
+   "ingredients": [
+    {
+     "id": 921,
+     "qty": 10,
+     "name": "Esporo"
+    },
+    {
+     "id": 7033,
+     "qty": 5,
+     "name": "Esporo Venenoso"
+    },
+    {
+     "id": 6244,
+     "qty": 2,
+     "name": "Mistura de Pólvora"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12428,
+   "product_name": "Poção Branca Especial",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 504,
+     "qty": 20,
+     "name": "Poção Branca"
+    },
+    {
+     "id": 509,
+     "qty": 10,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 970,
+     "qty": 1,
+     "name": "Álcool"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12436,
+   "product_name": "Poção Vitata 500",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 514,
+     "qty": 10,
+     "name": "Uva"
+    },
+    {
+     "id": 518,
+     "qty": 10,
+     "name": "Mel"
+    },
+    {
+     "id": 510,
+     "qty": 10,
+     "name": "Erva Azul"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12437,
+   "product_name": "Suco Celular Enriquecido",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 645,
+     "qty": 5,
+     "name": "Poção da Concentração"
+    },
+    {
+     "id": 656,
+     "qty": 5,
+     "name": "Poção do Despertar"
+    },
+    {
+     "id": 7455,
+     "qty": 5,
+     "name": "Molho Picante"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12475,
+   "product_name": "Poção de Recuperação",
+   "ingredients": [
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 525,
+     "qty": 5,
+     "name": "Panaceia"
+    },
+    {
+     "id": 511,
+     "qty": 20,
+     "name": "Erva Verde"
+    },
+    {
+     "id": 522,
+     "qty": 1,
+     "name": "Mastela"
+    },
+    {
+     "id": 610,
+     "qty": 1,
+     "name": "Folha de Yggdrasil"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12422,
+   "product_name": "Poção Pequena de HP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 528,
+     "qty": 5,
+     "name": "Ração para Monstros"
+    },
+    {
+     "id": 509,
+     "qty": 10,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 7455,
+     "qty": 1,
+     "name": "Molho Picante"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12423,
+   "product_name": "Poção Média de HP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 509,
+     "qty": 10,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 508,
+     "qty": 10,
+     "name": "Erva Amarela"
+    },
+    {
+     "id": 7455,
+     "qty": 1,
+     "name": "Molho Picante"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12424,
+   "product_name": "Poção Grande de HP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 509,
+     "qty": 15,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 522,
+     "qty": 3,
+     "name": "Mastela"
+    },
+    {
+     "id": 523,
+     "qty": 1,
+     "name": "Água Benta"
+    },
+    {
+     "id": 7455,
+     "qty": 1,
+     "name": "Molho Picante"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12425,
+   "product_name": "Poção Pequena de SP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 568,
+     "qty": 10,
+     "name": "Limão"
+    },
+    {
+     "id": 514,
+     "qty": 10,
+     "name": "Uva"
+    },
+    {
+     "id": 7453,
+     "qty": 1,
+     "name": "Molho Doce"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12426,
+   "product_name": "Poção Média de SP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 518,
+     "qty": 10,
+     "name": "Mel"
+    },
+    {
+     "id": 510,
+     "qty": 10,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 7453,
+     "qty": 1,
+     "name": "Molho Doce"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 12427,
+   "product_name": "Poção Grande de SP",
+   "ingredients": [
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 526,
+     "qty": 10,
+     "name": "Geleia Real"
+    },
+    {
+     "id": 510,
+     "qty": 15,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 7453,
+     "qty": 1,
+     "name": "Molho Doce"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 100231,
+   "product_name": "Golden X",
+   "ingredients": [
+    {
+     "id": 607,
+     "qty": 10,
+     "name": "Fruto de Yggdrasil"
+    },
+    {
+     "id": 969,
+     "qty": 5,
+     "name": "Ouro"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 100232,
+   "product_name": "Red Herb Activator",
+   "ingredients": [
+    {
+     "id": 608,
+     "qty": 5,
+     "name": "Semente de Yggdrasil"
+    },
+    {
+     "id": 507,
+     "qty": 45,
+     "name": "Erva Vermelha"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 100233,
+   "product_name": "Blue Herb Activator",
+   "ingredients": [
+    {
+     "id": 608,
+     "qty": 5,
+     "name": "Semente de Yggdrasil"
+    },
+    {
+     "id": 510,
+     "qty": 15,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 1100005,
+   "product_name": "Concentrated Gold Syrup Potion",
+   "ingredients": [
+    {
+     "id": 11623,
+     "qty": 5,
+     "name": "Xarope Branco"
+    },
+    {
+     "id": 11622,
+     "qty": 10,
+     "name": "Xarope Amarelo"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 1093,
+     "qty": 10,
+     "name": "Garrafa de Poção"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 1100003,
+   "product_name": "Concentrated Red Syrup Potion",
+   "ingredients": [
+    {
+     "id": 11621,
+     "qty": 5,
+     "name": "Xarope Vermelho"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 1093,
+     "qty": 10,
+     "name": "Garrafa de Poção"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Farmacologia Avançada",
+   "product_id": 1100004,
+   "product_name": "Concentrated Blue Syrup Potion",
+   "ingredients": [
+    {
+     "id": 11624,
+     "qty": 5,
+     "name": "Xarope Azul"
+    },
+    {
+     "id": 1092,
+     "qty": 10,
+     "name": "Tubo de Ensaio"
+    },
+    {
+     "id": 1093,
+     "qty": 10,
+     "name": "Garrafa de Poção"
+    }
+   ],
+   "yield": 6,
+   "chance": 1.0
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12429,
+   "product_name": "Churrasco de Selvagem",
+   "ingredients": [
+    {
+     "id": 6249,
+     "qty": 1,
+     "name": "Carne de Selvagem"
+    },
+    {
+     "id": 6250,
+     "qty": 1,
+     "name": "Espeto de Cozinha"
+    },
+    {
+     "id": 6251,
+     "qty": 1,
+     "name": "Carvão Negro"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12430,
+   "product_name": "Coquetel Uivante",
+   "ingredients": [
+    {
+     "id": 6252,
+     "qty": 3,
+     "name": "Sangue de Lobo"
+    },
+    {
+     "id": 6253,
+     "qty": 2,
+     "name": "Gelo"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12431,
+   "product_name": "Carne ao Vinho",
+   "ingredients": [
+    {
+     "id": 6254,
+     "qty": 2,
+     "name": "Medalhões de Carne"
+    },
+    {
+     "id": 6255,
+     "qty": 1,
+     "name": "Vasilha Grande"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12432,
+   "product_name": "Chá Gelado de Siroma",
+   "ingredients": [
+    {
+     "id": 6256,
+     "qty": 3,
+     "name": "Raspadinha"
+    },
+    {
+     "id": 6257,
+     "qty": 2,
+     "name": "Gelo Cristalino"
+    },
+    {
+     "id": 6258,
+     "qty": 1,
+     "name": "Fruta de Comodo"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12433,
+   "product_name": "Cozido de Drosera",
+   "ingredients": [
+    {
+     "id": 6259,
+     "qty": 3,
+     "name": "Tentáculo de Drosera"
+    },
+    {
+     "id": 507,
+     "qty": 3,
+     "name": "Erva Vermelha"
+    },
+    {
+     "id": 509,
+     "qty": 3,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 510,
+     "qty": 3,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 6255,
+     "qty": 1,
+     "name": "Vasilha Grande"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Culinária Avançada",
+   "product_id": 12434,
+   "product_name": "Macarrão com Petite",
+   "ingredients": [
+    {
+     "id": 6260,
+     "qty": 2,
+     "name": "Rabo de Petite"
+    },
+    {
+     "id": 6261,
+     "qty": 1,
+     "name": "Macarrão Fino"
+    },
+    {
+     "id": 6262,
+     "qty": 1,
+     "name": "Molho Especial"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000279,
+   "product_name": "Icicle Acid Bottle",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7135,
+     "qty": 5,
+     "name": "Frasco de Fogo Grego"
+    },
+    {
+     "id": 7136,
+     "qty": 5,
+     "name": "Frasco de Ácido"
+    },
+    {
+     "id": 991,
+     "qty": 2,
+     "name": "Cristal Azul"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000277,
+   "product_name": "Earth Acid Bottle",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7135,
+     "qty": 5,
+     "name": "Frasco de Fogo Grego"
+    },
+    {
+     "id": 7136,
+     "qty": 5,
+     "name": "Frasco de Ácido"
+    },
+    {
+     "id": 993,
+     "qty": 2,
+     "name": "Vida Verdejante"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000278,
+   "product_name": "Gale Acid Bottle",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7135,
+     "qty": 5,
+     "name": "Frasco de Fogo Grego"
+    },
+    {
+     "id": 7136,
+     "qty": 5,
+     "name": "Frasco de Ácido"
+    },
+    {
+     "id": 992,
+     "qty": 2,
+     "name": "Frescor do Vento"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000276,
+   "product_name": "Flame Acid Bottle",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7135,
+     "qty": 5,
+     "name": "Frasco de Fogo Grego"
+    },
+    {
+     "id": 7136,
+     "qty": 5,
+     "name": "Frasco de Ácido"
+    },
+    {
+     "id": 990,
+     "qty": 2,
+     "name": "Sangue Escarlate"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000280,
+   "product_name": "Advanced Glistening Coat",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7139,
+     "qty": 10,
+     "name": "Frasco de Revestimento"
+    },
+    {
+     "id": 713,
+     "qty": 5,
+     "name": "Garrafa Vazia"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 1000281,
+   "product_name": "Advanced Plant Bottle",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 7137,
+     "qty": 10,
+     "name": "Frasco de Planta"
+    },
+    {
+     "id": 6217,
+     "qty": 5,
+     "name": "Muda de Mandrágora"
+    },
+    {
+     "id": 6210,
+     "qty": 2,
+     "name": "Semente de Planta Selvagem"
+    },
+    {
+     "id": 6211,
+     "qty": 2,
+     "name": "Semente de Planta Sanguessuga"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100516,
+   "product_name": "Eye Cleaner",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 509,
+     "qty": 3,
+     "name": "Erva Branca"
+    },
+    {
+     "id": 511,
+     "qty": 3,
+     "name": "Erva Verde"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100517,
+   "product_name": "Ear Cleaner",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 510,
+     "qty": 2,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 511,
+     "qty": 3,
+     "name": "Erva Verde"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100518,
+   "product_name": "Refreshing Tonic",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 607,
+     "qty": 2,
+     "name": "Fruto de Yggdrasil"
+    },
+    {
+     "id": 526,
+     "qty": 3,
+     "name": "Geléia Real"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100519,
+   "product_name": "Compressed Fire Extinguisher",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 991,
+     "qty": 5,
+     "name": "Cristal Azul"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100520,
+   "product_name": "Lucky Water",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 705,
+     "qty": 10,
+     "name": "Trevo"
+    },
+    {
+     "id": 511,
+     "qty": 3,
+     "name": "Erva Verde"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100521,
+   "product_name": "Strong Antidote",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 5,
+     "name": "Água Benta"
+    },
+    {
+     "id": 678,
+     "qty": 3,
+     "name": "Garrafa de Veneno"
+    },
+    {
+     "id": 511,
+     "qty": 10,
+     "name": "Erva Verde"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100522,
+   "product_name": "High Calorie Chocolate",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 7182,
+     "qty": 3,
+     "name": "Cacau"
+    },
+    {
+     "id": 526,
+     "qty": 3,
+     "name": "Geléia Real"
+    },
+    {
+     "id": 608,
+     "qty": 5,
+     "name": "Semente de Yggdrasil"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Bionic Pharmacy",
+   "product_id": 100523,
+   "product_name": "Refined Holy Water",
+   "ingredients": [
+    {
+     "id": 1000275,
+     "qty": 1,
+     "name": "Beaker"
+    },
+    {
+     "id": 713,
+     "qty": 10,
+     "name": "Garrafa Vazia"
+    },
+    {
+     "id": 523,
+     "qty": 10,
+     "name": "Água Benta"
+    },
+    {
+     "id": 526,
+     "qty": 3,
+     "name": "Geléia Real"
+    }
+   ],
+   "yield": 11,
+   "chance": 1.0
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12731,
+   "product_name": "Thurisaz",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 1034,
+     "qty": 1,
+     "name": "Cabelo Azul"
+    },
+    {
+     "id": 7030,
+     "qty": 1,
+     "name": "Garra de Lobo do Deserto"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12728,
+   "product_name": "Isa",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7097,
+     "qty": 1,
+     "name": "Coração Incandescente"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12732,
+   "product_name": "Wyrd",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7938,
+     "qty": 1,
+     "name": "Partículas de Luz"
+    },
+    {
+     "id": 7221,
+     "qty": 1,
+     "name": "Corrente"
+    },
+    {
+     "id": 1035,
+     "qty": 1,
+     "name": "Canino de Dragão"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12733,
+   "product_name": "Hagalaz",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 1096,
+     "qty": 1,
+     "name": "Casca Arredondada"
+    },
+    {
+     "id": 7123,
+     "qty": 1,
+     "name": "Pele de Dragão"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12729,
+   "product_name": "Othila",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7938,
+     "qty": 1,
+     "name": "Partículas de Luz"
+    },
+    {
+     "id": 7002,
+     "qty": 1,
+     "name": "Dente de Ogro"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12730,
+   "product_name": "Uruz",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 1048,
+     "qty": 1,
+     "name": "Cabelo Horrendo"
+    },
+    {
+     "id": 518,
+     "qty": 1,
+     "name": "Mel"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12726,
+   "product_name": "Raido",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7938,
+     "qty": 1,
+     "name": "Partículas de Luz"
+    },
+    {
+     "id": 716,
+     "qty": 1,
+     "name": "Gema Vermelha"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12725,
+   "product_name": "Nauthiz",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7938,
+     "qty": 1,
+     "name": "Partículas de Luz"
+    },
+    {
+     "id": 7069,
+     "qty": 1,
+     "name": "Armadura Destruída"
+    },
+    {
+     "id": 7099,
+     "qty": 1,
+     "name": "Pergaminho Antigo"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 12727,
+   "product_name": "Berkana",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7210,
+     "qty": 1,
+     "name": "Armadura de Dullahan"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Perícia em Runas",
+   "product_id": 22540,
+   "product_name": "Luxanima",
+   "ingredients": [
+    {
+     "id": 7939,
+     "qty": 1,
+     "name": "Galho Antigo"
+    },
+    {
+     "id": 7938,
+     "qty": 3,
+     "name": "Partículas de Luz"
+    },
+    {
+     "id": 969,
+     "qty": 3,
+     "name": "Ouro"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12717,
+   "product_name": "Curare",
+   "ingredients": [
+    {
+     "id": 7155,
+     "qty": 20,
+     "name": "Pele de Sapo"
+    },
+    {
+     "id": 7937,
+     "qty": 1,
+     "name": "Amoena"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12722,
+   "product_name": "Pirexia",
+   "ingredients": [
+    {
+     "id": 7003,
+     "qty": 20,
+     "name": "Pele de Anolian"
+    },
+    {
+     "id": 7933,
+     "qty": 1,
+     "name": "Lantana"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12720,
+   "product_name": "Squamata",
+   "ingredients": [
+    {
+     "id": 957,
+     "qty": 25,
+     "name": "Unha Apodrecida"
+    },
+    {
+     "id": 7935,
+     "qty": 1,
+     "name": "Celatom"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12718,
+   "product_name": "Vípera",
+   "ingredients": [
+    {
+     "id": 7936,
+     "qty": 1,
+     "name": "Scoforia"
+    },
+    {
+     "id": 7932,
+     "qty": 1,
+     "name": "Nerium"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 6128,
+   "product_name": "Antídoto",
+   "ingredients": [
+    {
+     "id": 511,
+     "qty": 2,
+     "name": "Ervas Verdes"
+    },
+    {
+     "id": 510,
+     "qty": 1,
+     "name": "Erva Azul"
+    },
+    {
+     "id": 509,
+     "qty": 1,
+     "name": "Erva Branca"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12724,
+   "product_name": "Beladona",
+   "ingredients": [
+    {
+     "id": 7565,
+     "qty": 10,
+     "name": "Veneno Pegajoso"
+    },
+    {
+     "id": 709,
+     "qty": 1,
+     "name": "Izidor"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12723,
+   "product_name": "Waraitake",
+   "ingredients": [
+    {
+     "id": 7033,
+     "qty": 10,
+     "name": "Esporo Venenoso"
+    },
+    {
+     "id": 7934,
+     "qty": 1,
+     "name": "Makulata"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12721,
+   "product_name": "Cicuta",
+   "ingredients": [
+    {
+     "id": 7565,
+     "qty": 10,
+     "name": "Veneno Pegajoso"
+    },
+    {
+     "id": 7932,
+     "qty": 1,
+     "name": "Nerium"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Criar Toxina",
+   "product_id": 12719,
+   "product_name": "Oblivium",
+   "ingredients": [
+    {
+     "id": 950,
+     "qty": 10,
+     "name": "Coração de Sereia"
+    },
+    {
+     "id": 709,
+     "qty": 1,
+     "name": "Izidor"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.5
+  },
+  {
+   "skill": "Análise Elemental",
+   "product_id": 997,
+   "product_name": "Natureza Grandiosa",
+   "ingredients": [
+    {
+     "id": 993,
+     "qty": 10,
+     "name": "Vida Verdejante"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Análise Elemental",
+   "product_id": 995,
+   "product_name": "Gelo Místico",
+   "ingredients": [
+    {
+     "id": 991,
+     "qty": 10,
+     "name": "Cristal Azul"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Análise Elemental",
+   "product_id": 996,
+   "product_name": "Vento Bruto",
+   "ingredients": [
+    {
+     "id": 992,
+     "qty": 10,
+     "name": "Frescor do Vento"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Análise Elemental",
+   "product_id": 994,
+   "product_name": "Coração Flamejante",
+   "ingredients": [
+    {
+     "id": 990,
+     "qty": 10,
+     "name": "Sangue Escarlate"
+    }
+   ],
+   "yield": 1,
+   "chance": 0.9
+  },
+  {
+   "skill": "Criar Conversor Elemental",
+   "product_id": 12114,
+   "product_name": "Conversor de Fogo",
+   "ingredients": [
+    {
+     "id": 990,
+     "qty": 1,
+     "name": "Sangue Escarlate"
+    },
+    {
+     "id": 7433,
+     "qty": 1,
+     "name": "Pergaminho em Branco"
+    }
+   ],
+   "yield": 1,
+   "chance": 1.0
+  },
+  {
+   "skill": "Criar Conversor Elemental",
+   "product_id": 12115,
+   "product_name": "Conversor de Água",
+   "ingredients": [
+    {
+     "id": 991,
+     "qty": 1,
+     "name": "Cristal Azul"
+    },
+    {
+     "id": 7433,
+     "qty": 1,
+     "name": "Pergaminho em Branco"
+    }
+   ],
+   "yield": 1,
+   "chance": 1.0
+  },
+  {
+   "skill": "Criar Conversor Elemental",
+   "product_id": 12117,
+   "product_name": "Conversor de Vento",
+   "ingredients": [
+    {
+     "id": 992,
+     "qty": 1,
+     "name": "Frescor do Vento"
+    },
+    {
+     "id": 7433,
+     "qty": 1,
+     "name": "Pergaminho em Branco"
+    }
+   ],
+   "yield": 1,
+   "chance": 1.0
+  },
+  {
+   "skill": "Criar Conversor Elemental",
+   "product_id": 12116,
+   "product_name": "Conversor de Terra",
+   "ingredients": [
+    {
+     "id": 993,
+     "qty": 1,
+     "name": "Vida Verdejante"
+    },
+    {
+     "id": 7433,
+     "qty": 1,
+     "name": "Pergaminho em Branco"
+    }
+   ],
+   "yield": 1,
+   "chance": 1.0
+  }
+ ]
+}

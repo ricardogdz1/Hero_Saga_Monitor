@@ -15,6 +15,7 @@ from gdz_monitor.services.market.price_parse import coerce_price, parse_price_ce
 
 from gdz_monitor.services.market import domain
 from gdz_monitor.services.market import formatters
+from gdz_monitor.services.market import listing_history
 from gdz_monitor.services.market import site_api
 from gdz_monitor.adapters import herosaga_api, persistence
 from gdz_monitor.adapters.network import HEADERS, scraper
@@ -124,6 +125,16 @@ def api_item_history(item_id: int, *, persist: bool = False):
 
 
 def get_stores_from_item_page(
+    item_id: int, item_name: str = "", *, force_refresh: bool = False
+):
+    result = _fetch_stores_from_item_page(item_id, item_name, force_refresh=force_refresh)
+    # Toda consulta de lojas alimenta o histórico de preços anunciados.
+    if isinstance(result, tuple) and result:
+        listing_history.record_listing_snapshot(item_id, result[0] or [])
+    return result
+
+
+def _fetch_stores_from_item_page(
     item_id: int, item_name: str = "", *, force_refresh: bool = False
 ):
     return site_api.get_stores_from_item_page(

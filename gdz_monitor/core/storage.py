@@ -105,3 +105,47 @@ def save_alerts(alerts):
     """Salva alertas de preço."""
     with _ALERTS_IO_LOCK:
         database.set_document(database.DOC_ALERTS, alerts)
+
+
+_LISTING_IO_LOCK = threading.RLock()
+
+
+def load_listing_history(item_id: int) -> List[dict]:
+    """Fotos de preços anunciados de um item (lista de snapshots, mais antigo primeiro)."""
+    raw = database.get_document(f"{database.DOC_LISTING_HISTORY_PREFIX}{int(item_id)}", [])
+    return raw if isinstance(raw, list) else []
+
+
+def save_listing_history(item_id: int, snapshots: List[dict]) -> None:
+    database.set_document(f"{database.DOC_LISTING_HISTORY_PREFIX}{int(item_id)}", snapshots)
+
+
+def update_listing_history(item_id: int, fn) -> List[dict]:
+    """Lê, aplica ``fn(lista) -> lista`` e grava sob lock (várias threads coletam)."""
+    with _LISTING_IO_LOCK:
+        cur = fn(load_listing_history(item_id))
+        save_listing_history(item_id, cur)
+        return cur
+
+
+def load_craft_report() -> Dict[str, Any]:
+    raw = database.get_document(database.DOC_CRAFT_REPORT, {})
+    return raw if isinstance(raw, dict) else {}
+
+
+def save_craft_report(report: Dict[str, Any]) -> None:
+    database.set_document(database.DOC_CRAFT_REPORT, report)
+
+
+def load_craft_config() -> Dict[str, Any]:
+    """Ajustes do usuário: preços manuais por item e rendimento/chance por receita."""
+    raw = database.get_document(database.DOC_CRAFT_CONFIG, {})
+    if not isinstance(raw, dict):
+        raw = {}
+    raw.setdefault("manual_prices", {})
+    raw.setdefault("recipes", {})
+    return raw
+
+
+def save_craft_config(cfg: Dict[str, Any]) -> None:
+    database.set_document(database.DOC_CRAFT_CONFIG, cfg)

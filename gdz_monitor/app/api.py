@@ -51,6 +51,14 @@ from gdz_monitor.external.item_icon_cache import (
     resolve_item_icon_url,
 )
 from gdz_monitor.services.market.item_search import ItemSearchService
+from gdz_monitor.services.market.listing_history import load_listing_payload
+from gdz_monitor.services import craft_profit
+from gdz_monitor.services.craft_profit import get_craft_runner
+from gdz_monitor.adapters.persistence import (
+    load_craft_config,
+    load_craft_report,
+    save_craft_config,
+)
 from gdz_monitor.services.market.monitored import splice_category_block
 from gdz_monitor.services.market.search_history import append_search as _append_search
 from gdz_monitor.services.market.vendor_shop import annotate_stores_with_grade
@@ -256,12 +264,16 @@ def _history_payload(item_id) -> dict:
         return {"ok": False, "error": "id inválido"}
 
     monitored = iid in _monitored_ids()
+    listings = load_listing_payload(iid)
+    has_listings = any(b["count"] for b in listings["currencies"].values())
     try:
         hist = api_item_history(iid, persist=monitored)
     except HerosagaAuthRequired as exc:
         return auth_error_payload(str(exc))
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": str(exc)}
+        if not has_listings:
+            return {"ok": False, "error": str(exc)}
+        hist = {}  # site sem histórico de vendas: os anúncios guardados ainda servem
 
     sales = (hist or {}).get("sales") or []
     groups = {"zeny": [], "rmt": [], "hero_points": []}
@@ -272,11 +284,15 @@ def _history_payload(item_id) -> dict:
     default = max(currencies, key=lambda k: currencies[k]["count"])
     if currencies[default]["count"] == 0:
         default = "zeny"
+    lcur = listings["currencies"]
+    listings["default"] = max(lcur, key=lambda k: lcur[k]["count"]) if has_listings else "zeny"
     return {
         "ok": True,
         "currencies": currencies,
         "default": default,
         "monitored": monitored,
+        "listings": listings,
+        "default_source": "listings" if has_listings else "sales",
     }
 
 
@@ -386,6 +402,10 @@ class Api:
             lambda iid, name: get_stores_from_item_page(iid, name, force_refresh=True)
         )
         self._alert_worker.start(initial_delay=8.0)
+        self._craft = get_craft_runner(
+            lambda iid, name: get_stores_from_item_page(iid, name, force_refresh=True)
+        )
+        self._craft.start_daily(initial_delay=120.0)
 
     def get_discord_status(self, probe: bool = True) -> dict:
         """Estado da sessão Discord / site Hero Saga."""
@@ -591,6 +611,84 @@ class Api:
     def get_price_history(self, item_id, period=None, display_limit=None) -> dict:
         """Histórico de preços/vendas de um item (para o gráfico no detalhe)."""
         return _history_payload(item_id)
+
+    def get_listing_history(self, item_id) -> dict:
+        """Só os preços anunciados guardados localmente (sem rede)."""
+        iid = _as_int(item_id)
+        if iid is None:
+            return {"ok": False, "error": "id inválido"}
+        listings = load_listing_payload(iid)
+        lcur = listings["currencies"]
+        listings["default"] = max(lcur, key=lambda k: lcur[k]["count"])
+        return {"ok": True, "listings": listings}
+
+    # ── Lucro por craft ────────────────────────────────────
+    def get_craft_report(self) -> dict:
+        """Receitas com custo/venda/lucro a partir da última coleta de preços."""
+        recipes = craft_profit.load_recipes()
+        report = load_craft_report()
+        rows = craft_profit.compute_rows(recipes, report.get("prices") or {}, load_craft_config())
+        icons = _icon_map_for_pairs([(r["product_id"], "") for r in rows]) if report else {}
+        for r in rows:
+            r["icon"] = _icon_from_map(r["product_id"], "", icons)
+        status = dict(self._craft.status)
+        status["running"] = self._craft.is_running()
+        return {
+            "ok": True,
+            "rows": rows,
+            "generated_at": str(report.get("generated_at") or ""),
+            "stale": craft_profit.report_is_stale(report),
+            "status": status,
+            "recipe_count": len(recipes),
+        }
+
+    def run_craft_now(self) -> dict:
+        """Coleta agora os preços de produtos e materiais (em segundo plano)."""
+        started = self._craft.run_now()
+        return {"ok": True, "started": started, "status": dict(self._craft.status)}
+
+    def get_craft_status(self) -> dict:
+        status = dict(self._craft.status)
+        status["running"] = self._craft.is_running()
+        return {"ok": True, "status": status}
+
+    def set_craft_manual_price(self, item_id, price=None) -> dict:
+        """Preço manual de um item (ex.: vendido só no NPC). Vazio/0 remove."""
+        iid = _as_int(item_id)
+        if iid is None or iid <= 0:
+            return {"ok": False, "error": "id inválido"}
+        p = _optional_float(price)
+        if p is not None and p < 0:
+            return {"ok": False, "error": "preço inválido"}
+        cfg = load_craft_config()
+        if p:
+            cfg["manual_prices"][str(iid)] = p
+        else:
+            cfg["manual_prices"].pop(str(iid), None)
+        save_craft_config(cfg)
+        return self.get_craft_report()
+
+    def set_craft_recipe_params(self, key, yield_per_try=None, chance_pct=None) -> dict:
+        """Rendimento por tentativa e chance (%) de uma receita. Vazio volta ao padrão."""
+        key = str(key or "").strip()
+        if not key or key not in {craft_profit.recipe_key(r) for r in craft_profit.load_recipes()}:
+            return {"ok": False, "error": "receita desconhecida"}
+        y = _optional_float(yield_per_try)
+        c = _optional_float(chance_pct)
+        if (y is not None and y <= 0) or (c is not None and not 0 < c <= 100):
+            return {"ok": False, "error": "rendimento deve ser > 0 e chance entre 1 e 100%"}
+        cfg = load_craft_config()
+        ov = {}
+        if y is not None:
+            ov["yield"] = y
+        if c is not None:
+            ov["chance"] = c / 100.0
+        if ov:
+            cfg["recipes"][key] = ov
+        else:
+            cfg["recipes"].pop(key, None)
+        save_craft_config(cfg)
+        return self.get_craft_report()
 
     @_catch_herosaga_auth
     def refresh_prices(self) -> dict:

@@ -80,6 +80,14 @@ def main() -> None:
         return w
 
     api_mod.get_alert_worker = idle_worker
+    orig_craft = api_mod.get_craft_runner
+
+    def idle_craft(*a, **k):
+        runner = orig_craft(*a, **k)
+        runner.start_daily = lambda *a, **k: None  # só "Atualizar agora" coleta
+        return runner
+
+    api_mod.get_craft_runner = idle_craft
     api = api_mod.Api()
     calls: list = []
 
