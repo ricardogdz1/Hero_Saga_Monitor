@@ -1982,6 +1982,10 @@ kbd { font-size: 11px; color: var(--text3); border: 1px solid var(--panel-brd); 
 .myshop-table td { vertical-align: top; }
 .ms-row-sold { background: color-mix(in srgb, #34d399 4%, transparent); }
 .ms-sold { color: #34d399; font-weight: 700; }
+.ms-mkt-best { color: #34d399; font-weight: 700; }
+.ms-mkt-under { color: #f87171; font-weight: 700; }
+.ms-mkt-alone { color: #34d399; font-size: 11px; font-weight: 600; }
+.ms-mkt-loading { font-size: 11px; font-style: italic; }
 .ms-row-extra { font-size: 10.5px; color: var(--text3); margin-top: 3px; }
 .ms-flag {
   font-size: 9.5px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;

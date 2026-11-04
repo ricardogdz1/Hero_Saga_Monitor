@@ -334,3 +334,29 @@ class TestParseVendingIndex:
 
     def test_vazio(self):
         assert parse_vending_index_html("") == []
+
+
+def test_market_low_for_rows_ignora_propria_loja_moeda_e_refino():
+    from gdz_monitor.services.market.my_shops import market_low_for_rows
+
+    rows = [
+        {"key": "a", "item_id": 501, "refinement": 0, "unit_price": 1000},
+        {"key": "b", "item_id": 2001, "refinement": 7, "unit_price": 5000},
+        {"key": "c", "item_id": 999, "refinement": 0, "unit_price": 10},
+    ]
+    stores = {
+        501: [
+            {"char_name": "Meu Char", "price": 500, "sale_type": "zeny", "vendor_id": 1},
+            {"char_name": "Outro", "price": 800, "sale_type": "zeny", "vendor_id": 2},
+            {"char_name": "Barato RMT", "price": 1, "sale_type": "rmt", "vendor_id": 3},
+        ],
+        2001: [
+            {"char_name": "Ref Baixo", "price": 100, "sale_type": "zeny", "refinement": 4},
+            {"char_name": "Ref Alto", "price": 6000, "sale_type": "zeny", "refinement": 9},
+        ],
+    }
+    out = market_low_for_rows(rows, stores, "zeny", own_char="meu char", own_vendor_id=1)
+
+    assert out["a"]["min_price"] == 800 and out["a"]["is_lowest"] is False
+    assert out["b"]["min_price"] == 6000 and out["b"]["is_lowest"] is True
+    assert out["c"]["min_price"] is None and out["c"]["is_lowest"] is True

@@ -405,6 +405,20 @@ def scenario_item_grade() -> dict:
     r.call("my_shops_add", lambda: api.my_shops_add("11"))
     det = r.call("my_shops_detail", lambda: api.my_shops_detail(11)) or {}
     r.check("Minhas Lojas mostra a grade", [x.get("grade") for x in det.get("rows") or []] == ["B"])
+    # Menor preço no jogo: ignora a própria loja (Loja A, +11) e a Loja B (+9, refino menor).
+    mk = r.call("my_shops_market_prices", lambda: api.my_shops_market_prices(11)) or {}
+    vals = list((mk.get("prices") or {}).values())
+    r.check("menor no jogo ignora a própria loja e refino menor",
+            len(vals) == 1 and vals[0].get("min_price") is None and vals[0].get("is_lowest") is True,
+            json.dumps(mk, ensure_ascii=False))
+    lojas.append({"char_name": "Loja C", "price": 90000.0, "refinement": 12, "quantity": 1,
+                  "sale_type": det.get("shop", {}).get("currency") or "zeny", "vendor_id": 13})
+    mk = r.call("my_shops_market_prices com concorrente", lambda: api.my_shops_market_prices(11)) or {}
+    vals = list((mk.get("prices") or {}).values())
+    r.check("menor no jogo traz o concorrente mais barato",
+            len(vals) == 1 and vals[0].get("min_price") == 90000.0 and vals[0].get("is_lowest") is False,
+            json.dumps(mk, ensure_ascii=False))
+    r.call("my_shops_market_prices inexistente", lambda: api.my_shops_market_prices(999), expect_ok=False)
     return {"steps": r.steps}
 
 

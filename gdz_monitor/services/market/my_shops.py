@@ -187,6 +187,59 @@ def diff_shop(baseline: dict, current: dict, *, costs: dict | None = None) -> di
     return {"rows": rows, "totals": totals}
 
 
+def market_low_for_rows(
+    rows: Iterable[dict],
+    stores_by_item: Dict[int, list],
+    currency: str,
+    *,
+    own_char: str = "",
+    own_vendor_id=None,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Menor preço anunciado no jogo, na moeda da loja, para cada linha do detalhe.
+
+    Ignora a própria loja (mesmo personagem ou mesmo vendor_id) e lojas com
+    refino menor que o do item da linha. Devolve ``{key: {"min_price", "store_count",
+    "is_lowest"}}`` — ``min_price`` é ``None`` quando ninguém mais vende o item nessa moeda.
+    """
+    from gdz_monitor.services.market.domain import sale_min_prices_from_stores
+
+    cur = str(currency or "zeny")
+    try:
+        own_vid = int(own_vendor_id or 0)
+    except (TypeError, ValueError):
+        own_vid = 0
+    out: Dict[str, Dict[str, Any]] = {}
+    for r in rows or []:
+        try:
+            iid = int(r.get("item_id") or 0)
+        except (TypeError, ValueError):
+            iid = 0
+        if iid <= 0:
+            continue
+        others = []
+        for s in stores_by_item.get(iid) or []:
+            if not isinstance(s, dict):
+                continue
+            try:
+                if own_vid and int(s.get("vendor_id") or 0) == own_vid:
+                    continue
+            except (TypeError, ValueError):
+                pass
+            if own_char and same_char(s.get("char_name"), own_char):
+                continue
+            others.append(s)
+        ref = int(r.get("refinement") or 0)
+        low = sale_min_prices_from_stores(others, min_refinement=ref if ref > 0 else None).get(cur)
+        mine = float(r.get("unit_price") or 0)
+        out[str(r.get("key") or "")] = {
+            "min_price": low,
+            "store_count": len(others),
+            "is_lowest": low is None or (mine > 0 and mine <= low),
+        }
+    return out
+
+
 def norm_char_name(name) -> str:
     """Nome de personagem comparável ("—" e vazio = desconhecido)."""
     s = " ".join(str(name or "").split()).casefold()

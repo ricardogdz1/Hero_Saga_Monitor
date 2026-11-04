@@ -4233,7 +4233,7 @@ async function loadMyShopDetailInto(modal, vendorId) {
       bindVendorShopModal(modal);
       return;
     }
-    renderMyShopDetailModal(modal, res);
+    renderMyShopDetailModal(modal, res, { fetchMarket: true });
   } catch (err) {
     if (!stack || !stack.contains(modal)) return;
     modal.querySelector(".vshop-body")?.remove();
@@ -4242,7 +4242,36 @@ async function loadMyShopDetailInto(modal, vendorId) {
   }
 }
 
-function myShopDetailRowHtml(r, currency) {
+// Menor preço no jogo por loja (vendor_id → {state, prices}); sobrevive ao re-render do modal
+const MYSHOP_MARKET = new Map();
+
+function myShopMarketCellHtml(r, currency, market) {
+  const cur = CURRENCY[currency] || CURRENCY.zeny;
+  if (!market || market.state === "loading") return `<span class="vshop-muted ms-mkt-loading">buscando…</span>`;
+  if (market.state === "error") return `<span class="vshop-muted" title="${escapeHtml(market.error || "")}">—</span>`;
+  const p = (market.prices || {})[r.key];
+  if (!p) return `<span class="vshop-muted">—</span>`;
+  if (p.min_price == null) return `<span class="ms-mkt-alone" title="Ninguém mais vende este item em ${escapeHtml(cur.label)} agora">só você</span>`;
+  const cls = p.is_lowest ? "ms-mkt-best" : "ms-mkt-under";
+  const tip = p.is_lowest ? "Seu preço é o menor (ou empata)" : "Tem loja vendendo mais barato que você";
+  return `<span class="${cls}" title="${tip}">${cur.fmt(p.min_price)}</span>`;
+}
+
+async function loadMyShopMarketPrices(modal, vendorId, rerender) {
+  const key = String(vendorId);
+  MYSHOP_MARKET.set(key, { state: "loading" });
+  try {
+    const res = await window.pywebview.api.my_shops_market_prices(vendorId);
+    if (handleApiAuth(res)) return;
+    MYSHOP_MARKET.set(key, res.ok ? { state: "ok", prices: res.prices || {} } : { state: "error", error: res.error });
+  } catch (err) {
+    MYSHOP_MARKET.set(key, { state: "error", error: String(err) });
+  }
+  const stack = vendorShopStack();
+  if (stack && stack.contains(modal)) rerender();
+}
+
+function myShopDetailRowHtml(r, currency, market) {
   const cur = CURRENCY[currency] || CURRENCY.zeny;
   const ref = r.refinement > 0 ? `<span class="refine-badge">+${r.refinement}</span> ` : "";
   const cards = [r.slot1, r.slot2, r.slot3, r.slot4].filter(Boolean).join(", ");
@@ -4262,6 +4291,7 @@ function myShopDetailRowHtml(r, currency) {
   return `<tr class="${r.sold_qty > 0 ? "ms-row-sold" : ""}" data-key="${escapeHtml(r.key)}">
     <td><div class="vshop-item-name">${r.icon ? `<img src="${r.icon}" alt="">` : ""}<span>${ref}${r.grade ? `${gradeBadge(r.grade)} ` : ""}${escapeHtml(r.item_name)}</span>${flag}</div>${extras ? `<div class="ms-row-extra">${escapeHtml(extras)}</div>` : ""}</td>
     <td class="vshop-price">${cur.fmt(r.unit_price)}</td>
+    <td class="vshop-price ms-mkt">${myShopMarketCellHtml(r, currency, market)}</td>
     <td>${r.initial_qty}</td>
     <td class="${r.sold_qty > 0 ? "ms-sold" : ""}">${r.sold_qty}</td>
     <td>${r.current_qty}</td>
@@ -4271,10 +4301,16 @@ function myShopDetailRowHtml(r, currency) {
   </tr>`;
 }
 
-function renderMyShopDetailModal(modal, res) {
+function renderMyShopDetailModal(modal, res, { fetchMarket = false } = {}) {
   const s = res.shop || {};
   const t = res.totals || {};
   const rows = res.rows || [];
+  const marketKey = String(s.vendor_id);
+  modal._myShopRes = res;
+  if (fetchMarket || !MYSHOP_MARKET.has(marketKey)) {
+    loadMyShopMarketPrices(modal, s.vendor_id, () => renderMyShopDetailModal(modal, modal._myShopRes));
+  }
+  const market = MYSHOP_MARKET.get(marketKey);
   const pct = Math.round((t.pct_sold || 0) * 100);
   const offline = s.status === "offline";
   const badges = [
@@ -4306,9 +4342,9 @@ function renderMyShopDetailModal(modal, res) {
       <div class="vshop-table-wrap">
         <table class="vshop-table myshop-table">
           <thead><tr>
-            <th>Item</th><th>Preço un.</th><th>Inicial</th><th>Vendidos</th><th>Restam</th><th>Arrecadado</th><th>Custo un.</th><th>Lucro</th>
+            <th>Item</th><th>Meu preço</th><th title="Menor preço anunciado por outras lojas, na moeda desta loja">Menor no jogo</th><th>Inicial</th><th>Vendidos</th><th>Restam</th><th>Arrecadado</th><th>Custo un.</th><th>Lucro</th>
           </tr></thead>
-          <tbody>${rows.map((r) => myShopDetailRowHtml(r, s.currency)).join("")}</tbody>
+          <tbody>${rows.map((r) => myShopDetailRowHtml(r, s.currency, market)).join("")}</tbody>
         </table>
       </div>
       <div class="ms-detail-foot">Baseline: estoque registrado no momento do monitoramento (ou da última "Nova sessão"). Custo unitário é opcional — preencha para ver o lucro líquido.</div>

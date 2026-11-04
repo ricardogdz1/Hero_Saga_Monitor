@@ -2470,6 +2470,40 @@ class Api:
             r["icon"] = _icon_from_map(iid, r.get("icon_url") or "", icons_map) if iid else ""
         return {"ok": True, "shop": shop_summary(entry), "rows": rows, "totals": diff["totals"]}
 
+    @_catch_herosaga_auth
+    def my_shops_market_prices(self, vendor_id) -> dict:
+        """Menor preço no jogo (moeda da loja, sem contar a própria loja) por item do detalhe."""
+        from gdz_monitor.services.market.my_shops import diff_shop, market_low_for_rows
+
+        data = load_data()
+        entry = self._my_shops_find(self._my_shops_list_from(data), _as_int(vendor_id) or 0)
+        if entry is None:
+            return {"ok": False, "error": "Loja não encontrada."}
+        rows = diff_shop(
+            entry.get("baseline") or {},
+            entry.get("last_snapshot") or entry.get("baseline") or {},
+        )["rows"]
+        stores_by_item: dict = {}
+        for r in rows:
+            iid = _as_int(r.get("item_id"))
+            if not iid or iid in stores_by_item:
+                continue
+            try:
+                stores, _meta = get_stores_from_item_page(iid, "", force_refresh=True)
+            except HerosagaAuthRequired:
+                raise
+            except Exception:  # noqa: BLE001 — item sem lojas não derruba os outros
+                stores = None
+            stores_by_item[iid] = stores or []
+        prices = market_low_for_rows(
+            rows,
+            stores_by_item,
+            str(entry.get("currency") or "zeny"),
+            own_char=str(entry.get("char_name") or ""),
+            own_vendor_id=entry.get("vendor_id"),
+        )
+        return {"ok": True, "vendor_id": entry.get("vendor_id"), "currency": entry.get("currency") or "zeny", "prices": prices}
+
     def my_shops_remove(self, vendor_id) -> dict:
         vid = _as_int(vendor_id)
         data = load_data()
