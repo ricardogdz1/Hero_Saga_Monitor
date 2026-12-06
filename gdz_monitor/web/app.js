@@ -10,6 +10,8 @@ const ORDER = ["zeny", "rmt", "hero_points"];
 let STATE = { categories: [], total: 0 };
 let CURRENT = "home";
 let HOME_FILTER = "";
+// Seleção múltipla na Home (excluir vários itens de uma vez).
+const HOME_SELECT = { on: false, ids: new Set() };
 let DRAG = null;
 const DRAG_SCROLL = { raf: 0, body: null, speed: 0 };
 let UI_THEME = "dark";
@@ -258,6 +260,7 @@ function renderHome() {
           <svg viewBox="0 0 24 24" class="search-ic" aria-hidden="true"><path d="M21 21l-4.3-4.3M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <input id="home-search" type="text" placeholder="Filtrar monitorados…" autocomplete="off" value="${escapeHtml(HOME_FILTER)}" title="Filtrar itens já monitorados" />
         </div>
+        <button id="home-select-toggle" class="lbtn${HOME_SELECT.on ? " active" : ""}" title="Selecionar vários itens para excluir">${HOME_SELECT.on ? "Cancelar seleção" : "Selecionar"}</button>
         <button id="refresh" class="btn-refresh" title="Atualizar preços de todos os itens">
           <svg viewBox="0 0 24 24" class="refresh-ic"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Atualizar preços</span>
@@ -266,13 +269,19 @@ function renderHome() {
       </div>
     </div>`;
 
-  const board = el("div", "board");
+  const board = el("div", "board" + (HOME_SELECT.on ? " selecting" : ""));
   board.id = "board";
   STATE.categories.forEach((cat, i) => board.appendChild(columnNode(cat, i)));
   board.appendChild(addCategoryColumn());
   view().innerHTML = "";
+  if (HOME_SELECT.on) view().appendChild(homeSelectBar());
   view().appendChild(board);
 
+  document.getElementById("home-select-toggle").addEventListener("click", () => {
+    HOME_SELECT.on = !HOME_SELECT.on;
+    HOME_SELECT.ids.clear();
+    renderHome();
+  });
   document.getElementById("home-search").addEventListener("input", (e) => {
     HOME_FILTER = e.target.value;
     applyFilter(HOME_FILTER);
@@ -280,6 +289,45 @@ function renderHome() {
   bindHomeCatalogSearch();
   document.getElementById("refresh").addEventListener("click", refreshPrices);
   if (HOME_FILTER) applyFilter(HOME_FILTER);
+}
+
+function homeSelectBar() {
+  const bar = el("div", "home-select-bar");
+  bar.id = "home-select-bar";
+  const n = HOME_SELECT.ids.size;
+  bar.innerHTML = `
+    <span class="hsb-count" id="hsb-count">${n} selecionado${n === 1 ? "" : "s"}</span>
+    <span class="hsb-hint">Clique nos itens para marcar · use «Todos» no topo de cada coluna</span>
+    <button class="lbtn ghost" id="hsb-all">Selecionar todos</button>
+    <button class="lbtn ghost" id="hsb-none">Limpar</button>
+    <button class="lbtn danger" id="hsb-del"${n ? "" : " disabled"}>Excluir selecionados</button>`;
+  bar.querySelector("#hsb-all").addEventListener("click", () => {
+    document.querySelectorAll(".board .card:not(.hidden)").forEach((c) => HOME_SELECT.ids.add(String(c.dataset.id)));
+    syncHomeSelection();
+  });
+  bar.querySelector("#hsb-none").addEventListener("click", () => { HOME_SELECT.ids.clear(); syncHomeSelection(); });
+  bar.querySelector("#hsb-del").addEventListener("click", deleteSelectedHomeItems);
+  return bar;
+}
+
+function syncHomeSelection() {
+  document.querySelectorAll(".board .card").forEach((c) => c.classList.toggle("selected", HOME_SELECT.ids.has(String(c.dataset.id))));
+  const n = HOME_SELECT.ids.size;
+  const cnt = document.getElementById("hsb-count");
+  if (cnt) cnt.textContent = `${n} selecionado${n === 1 ? "" : "s"}`;
+  const del = document.getElementById("hsb-del");
+  if (del) del.disabled = !n;
+}
+
+async function deleteSelectedHomeItems() {
+  const ids = [...HOME_SELECT.ids];
+  if (!ids.length) return;
+  if (!(await modalConfirm(`Remover ${ids.length} ${ids.length === 1 ? "item" : "itens"} dos monitorados?`))) return;
+  const data = await window.pywebview.api.remove_items(ids);
+  HOME_SELECT.on = false;
+  HOME_SELECT.ids.clear();
+  applyHome(data);
+  toast(`${ids.length} ${ids.length === 1 ? "item removido" : "itens removidos"}`);
 }
 
 function applyFilter(q) {
@@ -523,8 +571,17 @@ function cardNode(item, category) {
   const card = el("div", "card");
   card.dataset.search = (item.name + " " + (item.id ?? "")).toLowerCase();
   card.dataset.id = item.id;
-  card.draggable = true;
-  card.addEventListener("click", () => openDetail(item));
+  card.draggable = !HOME_SELECT.on;
+  if (HOME_SELECT.ids.has(String(item.id))) card.classList.add("selected");
+  card.addEventListener("click", () => {
+    if (HOME_SELECT.on) {
+      const k = String(item.id);
+      if (HOME_SELECT.ids.has(k)) HOME_SELECT.ids.delete(k); else HOME_SELECT.ids.add(k);
+      syncHomeSelection();
+      return;
+    }
+    openDetail(item);
+  });
   card.addEventListener("dragstart", (e) => {
     DRAG = { id: item.id, from: category };
     card.classList.add("dragging");
@@ -579,11 +636,24 @@ function columnNode(cat, index) {
   left.appendChild(el("h2", null, escapeHtml(cat.name)));
   left.appendChild(el("span", "tag", String(cat.items.length)));
   h.appendChild(left);
+  if (HOME_SELECT.on && cat.items.length) {
+    const all = el("button", "col-selall", "Todos");
+    all.title = "Marcar/desmarcar todos os itens desta categoria";
+    all.addEventListener("click", () => {
+      const ids = cat.items.map((it) => String(it.id));
+      const allOn = ids.every((k) => HOME_SELECT.ids.has(k));
+      ids.forEach((k) => (allOn ? HOME_SELECT.ids.delete(k) : HOME_SELECT.ids.add(k)));
+      syncHomeSelection();
+    });
+    h.appendChild(all);
+  }
   if (cat.name !== "Gerais") {
     const del = el("button", "col-x", "×");
-    del.title = "Remover categoria (itens vão para Gerais)";
+    del.title = "Remover categoria e os itens dela";
     del.addEventListener("click", async () => {
-      if (!(await modalConfirm(`Remover a categoria «${cat.name}»?\nOs itens dela passam para «Gerais».`))) return;
+      const n = cat.items.length;
+      const extra = n ? `\n${n} ${n === 1 ? "item monitorado também será removido" : "itens monitorados também serão removidos"}.` : "";
+      if (!(await modalConfirm(`Remover a categoria «${cat.name}»?${extra}`))) return;
       applyHome(await window.pywebview.api.remove_category(cat.name));
     });
     h.appendChild(del);
@@ -3057,21 +3127,96 @@ function localNowStrBR() {
   return mvpDeathToBR(localNowStr());
 }
 
+function mvpMaskDigits(value) {
+  let masked = "";
+  if (value.length > 0) masked += value.substring(0, 2);
+  if (value.length > 2) masked += "/" + value.substring(2, 4);
+  if (value.length > 4) masked += "/" + value.substring(4, 8);
+  if (value.length > 8) masked += " " + value.substring(8, 10);
+  if (value.length > 10) masked += ":" + value.substring(10, 12);
+  return masked;
+}
+
+// Máscara DD/MM/AAAA HH:MM por posições fixas: cada dígito tem sua casa. Digitar no meio
+// do campo já preenchido substitui só aquela casa; apagar deixa "_" no lugar em vez de
+// puxar os números seguintes (antes a data inteira "andava" ao corrigir o dia).
+const MVP_MASK_SLOTS = 12;
+
+function mvpSlotsFromValue(v) {
+  const slots = String(v || "").replace(/[^\d_]/g, "").slice(0, MVP_MASK_SLOTS).split("");
+  while (slots.length < MVP_MASK_SLOTS) slots.push("_");
+  return slots;
+}
+
+function mvpSlotsToValue(slots) {
+  const arr = slots.slice();
+  while (arr.length && arr[arr.length - 1] === "_") arr.pop();
+  return mvpMaskDigits(arr.join(""));
+}
+
+// Posição no texto da casa *idx* (0..12).
+function mvpSlotPos(idx) {
+  if (idx <= 0) return 0;
+  const sep = idx <= 2 ? 0 : idx <= 4 ? 1 : idx <= 8 ? 2 : idx <= 10 ? 3 : 4;
+  return idx + sep;
+}
+
+function mvpSlotIndexAt(value, pos) {
+  return String(value || "").slice(0, pos).replace(/[^\d_]/g, "").length;
+}
+
+function mvpMaskSet(input, slots, idx) {
+  input.value = mvpSlotsToValue(slots);
+  let caret = Math.min(mvpSlotPos(idx), input.value.length);
+  // Pula o separador quando ainda há casa adiante (ex.: depois do dia vai direto ao mês).
+  if (/[/ :]/.test(input.value[caret] || "")) caret += 1;
+  try { input.setSelectionRange(caret, caret); } catch (_) {}
+}
+
+// Colar/autocompletar: reaplica a máscara só com os dígitos.
+function applyMvpDeathMask(input) {
+  const digits = input.value.replace(/\D/g, "").slice(0, MVP_MASK_SLOTS);
+  input.value = mvpMaskDigits(digits);
+}
+
 function bindMvpDeathMaskInput(input) {
   if (!input) return;
-  input.setAttribute("maxlength", "16");
+  input.removeAttribute("maxlength");
   input.setAttribute("inputmode", "numeric");
   input.setAttribute("placeholder", "DD/MM/AAAA HH:MM");
-  input.addEventListener("input", () => {
-    const value = input.value.replace(/\D/g, "");
-    let masked = "";
-    if (value.length > 0) masked += value.substring(0, 2);
-    if (value.length > 2) masked += "/" + value.substring(2, 4);
-    if (value.length > 4) masked += "/" + value.substring(4, 8);
-    if (value.length > 8) masked += " " + value.substring(8, 10);
-    if (value.length > 10) masked += ":" + value.substring(10, 12);
-    input.value = masked;
+  input.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const isDigit = /^\d$/.test(e.key);
+    if (!isDigit && e.key !== "Backspace" && e.key !== "Delete") {
+      if (e.key.length === 1) e.preventDefault(); // letras/símbolos não entram
+      return;
+    }
+    e.preventDefault();
+    const v = input.value;
+    const a = input.selectionStart ?? v.length;
+    const b = input.selectionEnd ?? a;
+    const slots = mvpSlotsFromValue(v);
+    const ia = mvpSlotIndexAt(v, a);
+    const ib = mvpSlotIndexAt(v, b);
+    if (a !== b) for (let i = ia; i < ib; i++) slots[i] = "_";
+    if (isDigit) {
+      if (ia >= MVP_MASK_SLOTS) return;
+      slots[ia] = e.key;
+      mvpMaskSet(input, slots, ia + 1);
+    } else if (a !== b) {
+      mvpMaskSet(input, slots, ia);
+    } else if (e.key === "Backspace") {
+      if (ia <= 0) return;
+      slots[ia - 1] = "_";
+      mvpMaskSet(input, slots, ia - 1);
+    } else {
+      if (ia >= MVP_MASK_SLOTS) return;
+      slots[ia] = "_";
+      mvpMaskSet(input, slots, ia + 1);
+    }
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   });
+  input.addEventListener("input", () => applyMvpDeathMask(input));
 }
 function mvpClock(su) {
   if (su == null || Number.isNaN(su)) return "-- : -- : --";
@@ -5421,7 +5566,10 @@ async function loadDetailStores(item, reqId) {
     }
     const chipsEl = document.getElementById("dm-chips");
     if (chipsEl) chipsEl.innerHTML = priceChips(d.min_prices);
-    if (d.monitored) syncMonitorButtonsForItem(item.id, true);
+    if (d.monitored) {
+      syncMonitorButtonsForItem(item.id, true);
+      updateHomeItemPrices(item.id, d.min_prices);
+    }
     if (descEl) descEl.innerHTML = descriptionBlock(d.description, d.weight);
     if (!storesEl) return;
     if (!d.stores.length) {
@@ -5435,6 +5583,18 @@ async function loadDetailStores(item, reqId) {
     const storesEl = document.getElementById("d-stores");
     if (storesEl && reqId === currentDrawerId()) storesEl.innerHTML = `<div class="drawer-state err">Erro: ${escapeHtml(String(err))}</div>`;
   }
+}
+
+// O detalhe busca os preços ao vivo: o card da Home acompanha sem recarregar a página.
+function updateHomeItemPrices(id, minPrices) {
+  const prices = {};
+  for (const [k, v] of Object.entries(minPrices || {})) if (Number(v) > 0) prices[k] = Number(v);
+  for (const cat of STATE?.categories || []) {
+    for (const it of cat.items || []) if (String(it.id) === String(id)) it.prices = prices;
+  }
+  document.querySelectorAll(`.board .card[data-id="${CSS.escape(String(id))}"] .chips`).forEach((c) => {
+    c.innerHTML = priceChips(prices);
+  });
 }
 
 function renderDetailStores(storesEl, stores) {

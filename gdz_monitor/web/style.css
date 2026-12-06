@@ -632,6 +632,36 @@ html, body {
   opacity: 0; transition: opacity 0.16s var(--ease), background 0.16s var(--ease), color 0.16s var(--ease);
 }
 .card:hover .card-x { opacity: 1; }
+
+/* Seleção múltipla na Home */
+.lbtn.active { border-color: var(--purple); color: var(--purple2); }
+.home-select-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(139,92,246,0.08); border: 1px solid rgba(139,92,246,0.35);
+}
+.home-select-bar .hsb-count { font-weight: 700; font-size: 13px; color: var(--purple2); }
+.home-select-bar .hsb-hint { flex: 1; font-size: 12px; color: var(--text3); min-width: 160px; }
+.home-select-bar .lbtn { padding: 6px 12px; font-size: 12px; }
+.board.selecting { height: calc(100% - 64px); }
+.board.selecting .card { padding-left: 40px; }
+.board.selecting .card::before {
+  content: ""; position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--text3);
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.board.selecting .card.selected { border-color: var(--purple); background: rgba(139,92,246,0.12); }
+.board.selecting .card.selected::before {
+  border-color: var(--purple); background: var(--purple)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l5 5L20 7' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;
+}
+.board.selecting .card-x, .board.selecting .ws-ear { display: none; }
+.col-selall {
+  margin-left: auto; margin-right: 6px; cursor: pointer; font-family: inherit;
+  font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+  color: var(--purple2); background: rgba(139,92,246,0.1); border: 1px solid rgba(139,92,246,0.35);
+}
+.col-selall:hover { background: rgba(139,92,246,0.2); }
 .card-x:hover { background: rgba(248,113,113,0.18); color: #f87171; border-color: rgba(248,113,113,0.4); }
 
 .ws-pill {

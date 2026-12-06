@@ -166,6 +166,24 @@ def scenario_smoke() -> dict:
     r.check("item removido", not any(int(m.get("id", 0)) == 501 for m in api_mod.load_data().get("monitored") or []))
     r.call("remove_category", lambda: api.remove_category("QA Categoria"), expect_ok=None)
 
+    # Seleção múltipla: vários itens removidos numa chamada só
+    r.call("add_category p/ lote", lambda: api.add_category("QA Lote"))
+    for iid in (601, 602, 603):
+        r.call(f"add_item {iid}", lambda i=iid: api.add_item({"id": i, "name": f"Item {i}", "category": "Gerais",
+                                                               "item_icon_url": "x"}))
+    r.call("remove_items", lambda: api.remove_items([601, "602"]), expect_ok=None)
+    ids = {int(m.get("id", 0)) for m in api_mod.load_data().get("monitored") or []}
+    r.check("remove_items apaga só os selecionados", 601 not in ids and 602 not in ids and 603 in ids, str(ids))
+    r.call("remove_items vazio", lambda: api.remove_items([]), expect_ok=None)
+
+    # Excluir a categoria apaga os itens dela (não manda mais para Gerais)
+    r.call("add_item na categoria", lambda: api.add_item({"id": 604, "name": "Item 604", "category": "QA Lote",
+                                                          "item_icon_url": "x"}))
+    r.call("remove_category com itens", lambda: api.remove_category("QA Lote"), expect_ok=None)
+    ids = {int(m.get("id", 0)) for m in api_mod.load_data().get("monitored") or []}
+    r.check("itens da categoria removida somem", 604 not in ids and 603 in ids, str(ids))
+    r.call("remove_items limpeza", lambda: api.remove_items([603]), expect_ok=None)
+
     # Alertas (sem rede: cria com preços vazios)
     r.call("add_alert", lambda: api.add_alert({"item_id": 501, "name": "Poção Vermelha", "price": 100,
                                               "sale_type": "zeny"}))
@@ -393,6 +411,23 @@ def scenario_item_grade() -> dict:
     r.check("grade chega depois", (by_shop.get("Loja A") or {}).get("grade") == "B"
             and (by_shop.get("Loja B") or {}).get("grade") == "", json.dumps(g.get("stores"), ensure_ascii=False))
     r.check("grade não refaz a página do item", paginas == [470176], str(paginas))
+
+    # Abrir um item monitorado atualiza o preço do card na Home (antes ficava o antigo).
+    r.call("add_item monitorado c/ preço antigo", lambda: api.add_item(
+        {"id": 470176, "name": "Death Rune Boots", "category": "Gerais", "item_icon_url": "x",
+         "prices": {"hero_points": 999999}}))
+    dados = api_mod.load_data()
+    for m in dados.get("monitored") or []:
+        if int(m.get("id", 0)) == 470176:
+            m["min_prices"] = {"hero_points": 999999.0}
+    api_mod.save_data(dados)
+    r.call("get_item_detail item monitorado", lambda: api.get_item_detail(470176, False))
+    home = api.get_home()
+    card = next((it for c in home.get("categories") or [] for it in c.get("items") or []
+                 if int(it.get("id") or 0) == 470176), {})
+    r.check("card da Home recebe o menor preço do detalhe",
+            card.get("prices") == {"hero_points": 80000.0}, json.dumps(card.get("prices")))
+    r.call("remove_item monitorado", lambda: api.remove_item(470176), expect_ok=None)
     # Trocou de item: a grade do anterior para de abrir lojas e não disputa o site.
     abertas.clear()
     r.call("get_item_detail outro item", lambda: api.get_item_detail(470177, False))

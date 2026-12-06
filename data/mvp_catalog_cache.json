@@ -491,7 +491,7 @@
       "spawn_maps": [
         "jor_back3"
       ],
-      "respawn_seconds": 21600
+      "respawn_seconds": 14400
     },
     {
       "id": 20611,

@@ -373,6 +373,23 @@ def spawn_maps_from_monster(data: Dict[str, Any]) -> List[str]:
     return out
 
 
+# Respawn do servidor Hero Saga que difere do Divine Pride: {monster_id: (segundos, antigo)}.
+# "antigo" é o valor que vinha da API; timers com ele são migrados, os editados à mão ficam.
+HERO_SAGA_RESPAWN_OVERRIDES: Dict[int, Tuple[int, int]] = {
+    21537: (4 * 3600, 6 * 3600),  # Ultra Limacina
+}
+
+
+def respawn_override(monster_id: Any, seconds: int) -> int:
+    """Respawn do servidor para *monster_id* (ou *seconds* quando não há ajuste)."""
+    try:
+        mid = int(monster_id or 0)
+    except (TypeError, ValueError):
+        return seconds
+    ov = HERO_SAGA_RESPAWN_OVERRIDES.get(mid)
+    return ov[0] if ov else seconds
+
+
 def default_respawn_seconds(data: Dict[str, Any]) -> int:
     """Maior respawnTime entre entradas de spawn (útil quando há vários mapas)."""
     best = 0
@@ -406,7 +423,7 @@ def summarize_monster_for_timer(data: Dict[str, Any]) -> Dict[str, Any]:
     mid = int(data.get("id") or 0)
     name = monster_api_display_name(data) or str(data.get("name") or f"Monster {mid}").strip()
     maps = spawn_maps_from_monster(data)
-    resp = default_respawn_seconds(data)
+    resp = respawn_override(mid, default_respawn_seconds(data))
     is_mvp = monster_is_mvp(data)
     return {
         "monster_id": mid,
@@ -468,7 +485,7 @@ def sync_mvp_respawn_from_divine_pride(
             continue
 
         checked += 1
-        api_sec = max(60, default_respawn_seconds(mobj))
+        api_sec = respawn_override(mid, max(60, default_respawn_seconds(mobj)))
         nn = monster_api_display_name(mobj)
         maps = spawn_maps_from_monster(mobj)
 
@@ -525,6 +542,13 @@ def load_mvp_storage() -> Dict[str, Any]:
     raw.setdefault("version", 1)
     if not isinstance(raw.get("entries"), list):
         raw["entries"] = []
+    for ent in raw["entries"]:
+        try:
+            ov = HERO_SAGA_RESPAWN_OVERRIDES.get(int(ent.get("monster_id") or 0))
+            if ov and int(ent.get("respawn_seconds") or 0) == ov[1]:
+                ent["respawn_seconds"] = ov[0]
+        except (TypeError, ValueError, AttributeError):
+            continue
     return raw
 
 
@@ -1261,7 +1285,7 @@ def _mvp_catalog_rows_to_items(rows: Any) -> List[Dict[str, Any]]:
             except (TypeError, ValueError):
                 rs = 0
             if rs > 0:
-                rec["respawn_seconds"] = rs
+                rec["respawn_seconds"] = respawn_override(mid, rs)
             out.append(rec)
     return out
 

@@ -343,6 +343,20 @@ def _item_payload(m: dict, icons_map: dict | None = None) -> dict:
     }
 
 
+def _save_home_min_prices(iid: int, min_prices: dict) -> None:
+    """Grava no item monitorado os menores preços vistos agora (o card da Home acompanha)."""
+    try:
+        data = load_data()
+        for m in data.get("monitored") or []:
+            if _as_int(m.get("id")) == iid:
+                m["min_prices"] = dict(min_prices or {})
+                m["home_prices_updated_at"] = datetime.now().isoformat()
+                save_data(data)
+                return
+    except Exception:  # noqa: BLE001 — falha ao gravar não impede o detalhe
+        pass
+
+
 def _build_slot_price(iid: int, refine: int, stores=None) -> dict:
     """Menor preço (RMT/HP) de um item num refino exacto (regra do simulador de build)."""
     from gdz_monitor.services.build.simulator import filter_stores_slot, min_prices_from_stores
@@ -508,6 +522,9 @@ class Api:
         stores = stores or []
         meta = meta or {}
         _DETAIL_STORES["stores"] = {iid: [dict(s) for s in stores]}
+        min_prices = sale_min_prices_from_stores(stores)
+        if entry is not None:
+            _save_home_min_prices(iid, min_prices)
         # A descrição nem sempre cita a grade: toda loja é conferida no viewshop.
         if stores and with_grades:
             try:
@@ -531,7 +548,7 @@ class Api:
             "icon": _icon_from_map(iid, icon_url, None),
             "item_icon_url": icon_url,
             "stores": payload_stores,
-            "min_prices": sale_min_prices_from_stores(stores),
+            "min_prices": min_prices,
             "store_count": len(payload_stores),
             "description": str(meta.get("item_description") or "").strip(),
             "weight": str(meta.get("item_weight") or "").strip(),
@@ -781,10 +798,15 @@ class Api:
     # ── Ações de edição (persistem em disco e devolvem a Home nova) ──────
 
     def remove_item(self, item_id) -> dict:
-        iid = _as_int(item_id)
+        return self.remove_items([item_id])
+
+    def remove_items(self, item_ids) -> dict:
+        """Remove vários itens dos monitorados de uma vez (seleção múltipla na Home)."""
+        ids = {_as_int(x) for x in (item_ids or [])}
+        ids.discard(None)
         data = load_data()
         data["monitored"] = [
-            m for m in (data.get("monitored") or []) if _as_int(m.get("id")) != iid
+            m for m in (data.get("monitored") or []) if _as_int(m.get("id")) not in ids
         ]
         save_data(data)
         return self.get_home()
@@ -845,9 +867,10 @@ class Api:
         if nm == "Gerais" or not nm:
             return {"ok": False, "error": "categoria protegida", **self.get_home()}
         data = load_data()
-        for m in data.get("monitored") or []:
-            if str(m.get("category") or "") == nm:
-                m["category"] = "Gerais"
+        # Os itens da categoria saem junto com ela.
+        data["monitored"] = [
+            m for m in (data.get("monitored") or []) if str(m.get("category") or "Gerais") != nm
+        ]
         cats = [c for c in (data.get("monitor_categories") or []) if c != nm]
         if "Gerais" not in cats:
             cats.insert(0, "Gerais")
