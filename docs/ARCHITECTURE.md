@@ -16,7 +16,6 @@ herosaga_monitor/
 │   ├── web/                   # Frontend (index.html, app.js, style.css)
 │   ├── services/              # Regras de negócio (sem UI, sem HTTP direto)
 │   │   ├── market/            #   Mercado: busca, histórico, lojas, preços
-│   │   ├── build/             #   Simulador de build (personagem, stats, equips)
 │   │   ├── mvp_timer.py       #   Timer MVP + catálogo (dados em data/)
 │   │   ├── loot_manager.py    #   Grupos de Auto Loot (@alootid2)
 │   │   ├── alert_monitor.py   #   Checagem de alertas + e-mail SMTP

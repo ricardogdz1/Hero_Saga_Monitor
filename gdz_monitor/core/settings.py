@@ -21,8 +21,6 @@ DEFAULT_SETTINGS = {
     # quantas colunas tentar «caber» na largura da janela (afecta o redimensionamento).
     "monitor_home_col_min_width": 260,
     "monitor_home_min_visible_cols": 3,
-    "last_build_sim_saved_id": "",
-    "primary_build_sim_saved_id": "",
     # Divine Pride — https://www.divine-pride.net/api (opcional)
     "divine_pride_api_key": "",
     # iRO = International RO (inglês + dados internacionais na API). Outros: bRO, etc.
@@ -62,8 +60,6 @@ def load_settings() -> dict:
     except (TypeError, ValueError):
         mv = 3
     out["monitor_home_min_visible_cols"] = max(1, min(8, mv))
-    out["last_build_sim_saved_id"] = str(out.get("last_build_sim_saved_id") or "").strip()
-    out["primary_build_sim_saved_id"] = str(out.get("primary_build_sim_saved_id") or "").strip()
     out["divine_pride_api_key"] = str(out.get("divine_pride_api_key") or "").strip()
     dp_srv = str(out.get("divine_pride_server") or "").strip()
     out["divine_pride_server"] = dp_srv if dp_srv else "iRO"

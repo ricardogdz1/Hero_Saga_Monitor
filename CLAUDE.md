@@ -15,7 +15,7 @@ Regra de dependência entre camadas (nunca ao contrário): `app → services →
 Pastas-chave (tudo dentro do pacote `gdz_monitor/`):
 - `app/` — camada de aplicação: `api.py` (todos os métodos expostos ao JS), `main.py` (janela), `alert_worker.py`, `discord_login.py`
 - `web/` — UI (index.html, app.js ~5k linhas, style.css)
-- `services/` — regras de negócio: `mvp_timer.py`, `loot_manager.py`, `alert_monitor.py`, `drop_calculator.py` + subpacotes `market/` (busca, histórico, lojas, preços — `runtime.py` é a fachada usada pela app) e `build/` (simulador: `simulator.py`, `characters.py`, `stats.py`)
+- `services/` — regras de negócio: `mvp_timer.py`, `loot_manager.py`, `alert_monitor.py`, `drop_calculator.py` + subpacote `market/` (busca, histórico, lojas, preços — `runtime.py` é a fachada usada pela app)
 - `adapters/` — HTTP (`network.py`), scraping do site (`herosaga_api.py`), sessão Discord (`herosaga_session.py`), persistência (`persistence.py`)
 - `external/` — Divine Pride (`divine_pride_api.py`) e cache de ícones (`item_icon_cache.py`)
 - `core/` — `constants.py` (BASE_URL), `paths.py` (DATA_DIR/WEB_DIR, dev e .exe), `settings.py`, `storage.py`, `database.py` (SQLite do usuário), `resources.py` (leitura de `data/`)
@@ -26,7 +26,7 @@ Fora do pacote:
 - `docs/` — ARCHITECTURE.md + material da calculadora de drop
 
 ## Páginas da UI
-home | build | mvp | loot | alerts | drop-calc | config
+home | my-shops | mvp | loot | alerts | drop-calc | craft | config
 
 ## Regras de desenvolvimento
 - Responder em português (BR), salvo se eu pedir outro idioma

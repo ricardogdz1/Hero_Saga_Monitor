@@ -140,7 +140,7 @@ def scenario_smoke() -> dict:
     # Leitura de todas as páginas (o que a UI chama ao abrir cada rota)
     for label in (
         "get_settings", "get_home", "get_monitored_list", "get_searches", "get_alerts",
-        "loot_get", "build_meta", "build_list", "mvp_check_spawns", "my_shops_list",
+        "loot_get", "mvp_check_spawns", "my_shops_list",
         "drop_calc_get_catalog", "drop_calc_get_buff_catalog", "drop_calc_get_state",
         "drop_calc_get_item_meta",
     ):
@@ -203,18 +203,6 @@ def scenario_smoke() -> dict:
     r.call("loot_add", lambda: api.loot_add(num, {"id": 4001, "name": "Carta Poring"}))
     r.call("loot_remove", lambda: api.loot_remove(num, 4001))
     r.call("loot_delete_group", lambda: api.loot_delete_group(num))
-
-    # Build
-    saved = r.call("build_save", lambda: api.build_save({"name": "QA build", "cells": {}, "stats": {}})) or {}
-    bid = saved.get("id")
-    r.check("build_save devolve id", bool(bid))
-    if bid:
-        r.call("build_load", lambda: api.build_load(bid))
-        r.call("build_set_primary", lambda: api.build_set_primary(bid))
-        r.call("build_delete", lambda: api.build_delete(bid))
-    r.call("build_load inexistente", lambda: api.build_load("nao-existe"), expect_ok=False)
-    r.call("build_resolve texto rejeitado", lambda: api.build_resolve("Carta Poring", 0), expect_ok=False)
-    r.call("build_prices vazio", lambda: api.build_prices({}, 0))
 
     # Calc. Drop — todos os mapas abrem e todas as linhas calculam
     cat = api.drop_calc_get_catalog() or {}
@@ -597,7 +585,6 @@ def scenario_storage() -> dict:
             any(int(m.get("id", 0)) == 909 for m in api_mod.load_data().get("monitored") or []))
     r.call("add_category", lambda: api.add_category("QA Banco"))
     r.call("loot_get", api.loot_get)
-    r.call("build_list", api.build_list)
 
     png = BytesIO()
     Image.new("RGBA", (24, 24), (200, 30, 30, 255)).save(png, format="PNG")
