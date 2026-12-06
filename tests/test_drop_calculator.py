@@ -88,6 +88,21 @@ class TestComputeEffectiveBonus:
         assert r["bonus_raw_pct"] == round(soma, 4)
         assert len(r["parts"]) == 2
 
+    def test_temporada_soma_70_por_cento(self):
+        r = compute_effective_bonus({"temporada": True})
+        part = next(p for p in r["parts"] if p["id"] == "temporada")
+        assert part["kind"] == "cumulative" and part["bonus_pct"] == 70
+        com_premium = compute_effective_bonus({"temporada": True, "premium": True})
+        assert com_premium["bonus_raw_pct"] == r["bonus_raw_pct"] + 10
+
+    def test_temporada_tem_icone_no_catalogo(self):
+        from gdz_monitor.services.drop_calculator import load_buff_catalog_raw
+        from gdz_monitor.core import resources
+        bonus = next(g for g in load_buff_catalog_raw()["grupos"] if g["id"] == "bonus")
+        buff = next(b for b in bonus["buffs"] if b["id"] == "temporada")
+        assert buff["nome"] == "Temporada" and buff["bonus_pct"] == 70
+        assert resources.read_bytes("drop_buff_icons/" + buff["icon_file"])
+
     def test_reputacao_entra_no_total(self):
         sem_rep = compute_effective_bonus({})
         com_rep = compute_effective_bonus({}, rep_levels={"bio": 3})

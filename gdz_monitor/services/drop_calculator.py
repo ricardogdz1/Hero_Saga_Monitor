@@ -320,7 +320,7 @@ def compute_effective_bonus(
 
     cumulative_ids = (
         "drop_pote", "fusao_pote", "manual_mascar", "po_runas", "pocao_doador",
-        "fidelizado", "premium", "bencao_valhalla", "chiclete_comemorativo",
+        "fidelizado", "premium", "bencao_valhalla", "temporada", "chiclete_comemorativo",
     )
     for bid in cumulative_ids:
         if selected.get(bid):
@@ -453,7 +453,7 @@ def _buff_fixed_bonus(buff_id: str) -> float:
         "calice": 220, "chicle": 200, "goma": 100,
         "drop_pote": 25, "fusao_pote": 25, "lata_gatos": 20,
         "manual_mascar": 20, "po_runas": 20, "pocao_doador": 35,
-        "fidelizado": 20, "premium": 10, "bencao_valhalla": 10,
+        "fidelizado": 20, "premium": 10, "bencao_valhalla": 10, "temporada": 70,
         "chiclete_comemorativo": 20, "pocao_dimensional": 35,
     }
     return float(defaults.get(buff_id, 0))

@@ -113,6 +113,12 @@
           "nome": "Benção de Valhalla",
           "bonus_pct": 10,
           "icon_file": "Benção de Valhalla.png"
+        },
+        {
+          "id": "temporada",
+          "nome": "Temporada",
+          "bonus_pct": 70,
+          "icon_file": "Temporada.png"
         }
       ]
     },
