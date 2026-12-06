@@ -106,3 +106,23 @@ def test_dados_bundled_sao_json_valido():
         except ValueError as exc:
             erros.append(f"{path.name}: {exc}")
     assert not erros, "\n".join(erros)
+
+
+def _js_function_body(name: str) -> str:
+    m = re.search(r"(?:async\s+)?function\s+" + name + r"\s*\([^)]*\)\s*\{", APP_JS)
+    assert m, f"função {name} não encontrada no app.js"
+    depth, i = 1, m.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(APP_JS[i], 0)
+        i += 1
+    return APP_JS[m.end():i]
+
+
+def test_discord_opcional_nao_bloqueia_a_tela():
+    # O site não exige mais Discord: nem a abertura do programa nem uma consulta recusada
+    # podem abrir o aviso por cima da tela; ele só abre pelo botão «Verificar conexão».
+    assert "showDiscordModal" not in _js_function_body("ensureDiscordOnBoot")
+    assert "showDiscordModal" not in _js_function_body("handleApiAuth")
+    assert "await ensureDiscordOnBoot()" not in _js_function_body("boot")
+    assert 'id="discord-skip-btn"' in INDEX
+    assert "hideDiscordModal" in _js_function_body("initDiscordUi")

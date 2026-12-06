@@ -60,10 +60,15 @@ function showDiscordModalAndWait(message) {
   });
 }
 
+// O Discord é opcional: quando o site recusar a consulta, só avisa (sem tela por cima).
+let _discordAuthToastAt = 0;
 function handleApiAuth(res) {
   if (res && res.discord_auth_required) {
-    showDiscordModal(res.error || "Sua sessão Discord expirou. Conecte novamente para consultar o site.");
     updateDiscordStatusDot(false);
+    if (Date.now() - _discordAuthToastAt > 15000) {
+      _discordAuthToastAt = Date.now();
+      toast("O site recusou a consulta. Se precisar, conecte o Discord em «Verificar conexão».");
+    }
     return true;
   }
   return false;
@@ -83,10 +88,9 @@ async function connectDiscordFromModal() {
       updateDiscordStatusDot(true);
       hideDiscordModal();
     } else {
-      if (handleApiAuth(res)) {
-        if (statusEl) statusEl.textContent = res.error || "Sessão inválida.";
-      } else if (statusEl) {
-        statusEl.textContent = (res && res.error) || "Não foi possível conectar. Tente novamente.";
+      if (statusEl) {
+        statusEl.textContent = ((res && res.error) || "Não foi possível conectar.")
+          + " Você pode fechar e continuar usando o programa sem Discord.";
       }
       updateDiscordStatusDot(false);
     }
@@ -109,8 +113,9 @@ async function verifyDiscordConnection() {
     if (res.connected) {
       toast(res.message || "Conexão com Discord OK.");
       hideDiscordModal();
-    } else if (handleApiAuth(res)) {
-      toast("Sessão expirada — conecte o Discord.");
+    } else if (res.discord_auth_required) {
+      // Pedido do usuário: abre o login, mas dá para fechar e seguir sem Discord.
+      showDiscordModal(res.message || res.error || "Discord não conectado.");
     } else {
       toast((res.error || res.message || "Falha na verificação.") + "");
     }
@@ -127,19 +132,20 @@ function initDiscordUi() {
   const checkBtn = document.getElementById("discord-check");
   if (connectBtn) connectBtn.addEventListener("click", connectDiscordFromModal);
   if (checkBtn) checkBtn.addEventListener("click", verifyDiscordConnection);
+  document.getElementById("discord-skip-btn")?.addEventListener("click", hideDiscordModal);
+  const layer = document.getElementById("discord-auth-layer");
+  layer?.addEventListener("click", (e) => { if (e.target === layer) hideDiscordModal(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && layer && !layer.classList.contains("hidden")) hideDiscordModal();
+  });
 }
 
+// Só atualiza a bolinha de status: o site não exige mais Discord, então nada bloqueia a tela.
 async function ensureDiscordOnBoot() {
   if (!window.pywebview?.api) return true;
   try {
     const status = await window.pywebview.api.get_discord_status(true);
     updateDiscordStatusDot(!!status.connected);
-    if (!status.connected) {
-      showDiscordModal(
-        status.message ||
-          "O site Hero Saga exige login com Discord. Conecte para buscar preços, lojas e histórico."
-      );
-    }
     return !!status.connected;
   } catch (_) {
     return false;
@@ -4880,7 +4886,7 @@ async function boot() {
       const cfg = await window.pywebview.api.get_settings();
       applyTheme((cfg.settings && cfg.settings.ui_theme) || "dark");
     } catch (_) { applyTheme("dark"); }
-    await ensureDiscordOnBoot();
+    ensureDiscordOnBoot();
     STATE = await window.pywebview.api.get_home();
     try {
       const repaired = await window.pywebview.api.repair_monitored_generic_names();
