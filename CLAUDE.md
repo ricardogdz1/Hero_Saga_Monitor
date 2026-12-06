@@ -26,7 +26,7 @@ Fora do pacote:
 - `docs/` — ARCHITECTURE.md + material da calculadora de drop
 
 ## Páginas da UI
-home | my-shops | mvp | loot | alerts | drop-calc | craft | config
+home | my-shops | mvp | loot | alerts | drop-calc | config
 
 ## Regras de desenvolvimento
 - Responder em português (BR), salvo se eu pedir outro idioma

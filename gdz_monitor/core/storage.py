@@ -126,26 +126,3 @@ def update_listing_history(item_id: int, fn) -> List[dict]:
         cur = fn(load_listing_history(item_id))
         save_listing_history(item_id, cur)
         return cur
-
-
-def load_craft_report() -> Dict[str, Any]:
-    raw = database.get_document(database.DOC_CRAFT_REPORT, {})
-    return raw if isinstance(raw, dict) else {}
-
-
-def save_craft_report(report: Dict[str, Any]) -> None:
-    database.set_document(database.DOC_CRAFT_REPORT, report)
-
-
-def load_craft_config() -> Dict[str, Any]:
-    """Ajustes do usuário: preços manuais por item e rendimento/chance por receita."""
-    raw = database.get_document(database.DOC_CRAFT_CONFIG, {})
-    if not isinstance(raw, dict):
-        raw = {}
-    raw.setdefault("manual_prices", {})
-    raw.setdefault("recipes", {})
-    return raw
-
-
-def save_craft_config(cfg: Dict[str, Any]) -> None:
-    database.set_document(database.DOC_CRAFT_CONFIG, cfg)
