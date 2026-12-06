@@ -96,6 +96,19 @@ class TestComputeEffectiveBonus:
         # Soma com a Sorte do Herói (+5% final).
         assert compute_effective_bonus({"black_candy": True, "sorte_heroi": True})["final_drop_pct"] == 8
 
+    def test_caixa_kafra_e_escudos_dao_1_por_cento_final_cada(self):
+        from gdz_monitor.services.drop_calculator import load_buff_catalog_raw
+        from gdz_monitor.core import resources
+        ids = ("caixa_doces_kafra", "escudo_prata", "escudo_dourado")
+        itens = {b["id"]: b for b in next(g for g in load_buff_catalog_raw()["grupos"] if g["id"] == "itens")["buffs"]}
+        for bid in ids:
+            r = compute_effective_bonus({bid: True})
+            assert r["final_drop_pct"] == 1 and r["bonus_raw_pct"] == compute_effective_bonus({})["bonus_raw_pct"]
+            assert resources.read_bytes("drop_buff_icons/" + itens[bid]["icon_file"])
+        # Somam entre si e com a Black Candy: 1 + 1 + 1 + 3.
+        todos = compute_effective_bonus({**{b: True for b in ids}, "black_candy": True})
+        assert todos["final_drop_pct"] == 6
+
     def test_black_candy_no_catalogo_com_icone(self):
         from gdz_monitor.services.drop_calculator import load_buff_catalog_raw
         from gdz_monitor.core import resources

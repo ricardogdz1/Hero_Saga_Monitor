@@ -39,8 +39,11 @@ _DROP_ITEM_ID_MAP_FILE = "drop_item_id_map.json"
 
 MEGA_DROP_EXCLUSIVE = frozenset({"calice", "chicle", "goma"})
 
-# Buffs de «Chance de Drop Final» (Black Candy: +3%, item 70057).
-FINAL_DROP_BUFFS = ("sorte_heroi", "black_candy")
+# Buffs de «Chance de Drop Final»: Black Candy +3% (70057); Caixa de Doces Kafra (511460),
+# Escudo de Prata (511440) e Escudo Dourado (511430) +1% cada.
+FINAL_DROP_BUFFS = (
+    "sorte_heroi", "black_candy", "caixa_doces_kafra", "escudo_prata", "escudo_dourado",
+)
 
 # Como o servidor aplica a «Chance de Drop Final» ainda não está confirmado.
 # - "separate_multiplier": chance * (1 + bônus comuns) * (1 + drop_final)

@@ -88,6 +88,27 @@
           "icon_file": "Black Candy.png"
         },
         {
+          "id": "caixa_doces_kafra",
+          "nome": "Caixa de Doces Kafra",
+          "bonus_pct": 0,
+          "final_drop_pct": 1,
+          "icon_file": "Caixa de Doces Kafra.png"
+        },
+        {
+          "id": "escudo_prata",
+          "nome": "Escudo de Prata",
+          "bonus_pct": 0,
+          "final_drop_pct": 1,
+          "icon_file": "Escudo de Prata.png"
+        },
+        {
+          "id": "escudo_dourado",
+          "nome": "Escudo Dourado",
+          "bonus_pct": 0,
+          "final_drop_pct": 1,
+          "icon_file": "Escudo Dourado.png"
+        },
+        {
           "id": "pocao_dimensional",
           "nome": "Poção Dimensional",
           "bonus_pct": 35,
