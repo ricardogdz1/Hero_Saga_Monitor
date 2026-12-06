@@ -275,11 +275,7 @@ function renderHome() {
   if (HOME_SELECT.on) view().appendChild(homeSelectBar());
   view().appendChild(board);
 
-  document.getElementById("home-select-toggle").addEventListener("click", () => {
-    HOME_SELECT.on = !HOME_SELECT.on;
-    HOME_SELECT.ids.clear();
-    renderHome();
-  });
+  document.getElementById("home-select-toggle").addEventListener("click", () => setHomeSelectMode(!HOME_SELECT.on));
   document.getElementById("home-search").addEventListener("input", (e) => {
     HOME_FILTER = e.target.value;
     applyFilter(HOME_FILTER);
@@ -289,16 +285,40 @@ function renderHome() {
   if (HOME_FILTER) applyFilter(HOME_FILTER);
 }
 
+// Liga/desliga a seleção múltipla sem perder a rolagem das colunas.
+// *firstId*: item já marcado ao entrar (o X do card que foi clicado).
+function setHomeSelectMode(on, firstId) {
+  const board = document.getElementById("board");
+  const scroll = board ? { left: board.scrollLeft, cols: {} } : null;
+  board?.querySelectorAll(".column").forEach((c) => {
+    const b = c.querySelector(".col-body");
+    if (b && c.dataset.cat) scroll.cols[c.dataset.cat] = b.scrollTop;
+  });
+  HOME_SELECT.on = on;
+  HOME_SELECT.ids.clear();
+  if (on && firstId != null) HOME_SELECT.ids.add(String(firstId));
+  renderHome();
+  const nb = document.getElementById("board");
+  if (!nb || !scroll) return;
+  nb.scrollLeft = scroll.left;
+  nb.querySelectorAll(".column").forEach((c) => {
+    const b = c.querySelector(".col-body");
+    if (b && scroll.cols[c.dataset.cat] != null) b.scrollTop = scroll.cols[c.dataset.cat];
+  });
+}
+
 function homeSelectBar() {
   const bar = el("div", "home-select-bar");
   bar.id = "home-select-bar";
   const n = HOME_SELECT.ids.size;
   bar.innerHTML = `
     <span class="hsb-count" id="hsb-count">${n} selecionado${n === 1 ? "" : "s"}</span>
-    <span class="hsb-hint">Clique nos itens para marcar · use «Todos» no topo de cada coluna</span>
+    <span class="hsb-hint">Clique nos itens que também quer excluir · «Todos» marca a coluna inteira · Esc cancela</span>
     <button class="lbtn ghost" id="hsb-all">Selecionar todos</button>
     <button class="lbtn ghost" id="hsb-none">Limpar</button>
+    <button class="lbtn ghost" id="hsb-cancel">Cancelar</button>
     <button class="lbtn danger" id="hsb-del"${n ? "" : " disabled"}>Excluir selecionados</button>`;
+  bar.querySelector("#hsb-cancel").addEventListener("click", () => setHomeSelectMode(false));
   bar.querySelector("#hsb-all").addEventListener("click", () => {
     document.querySelectorAll(".board .card:not(.hidden)").forEach((c) => HOME_SELECT.ids.add(String(c.dataset.id)));
     syncHomeSelection();
@@ -607,11 +627,10 @@ function cardNode(item, category) {
   info.appendChild(el("div", "chips", priceChips(item.prices)));
 
   const remove = el("button", "card-x", "×");
-  remove.title = "Remover dos monitorados";
-  remove.addEventListener("click", async (e) => {
+  remove.title = "Remover (abre a seleção para marcar mais itens)";
+  remove.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (!(await modalConfirm(`Remover «${item.name}» dos monitorados?`))) return;
-    applyHome(await window.pywebview.api.remove_item(item.id));
+    setHomeSelectMode(true, item.id);
   });
 
   const ws = wsButton(item.id);
@@ -4847,6 +4866,9 @@ document.getElementById("overlay").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  const drawerOpen = document.getElementById("drawer")?.classList.contains("open");
+  if (!_notifyDrawerOpen && !drawerOpen && HOME_SELECT.on && CURRENT === "home"
+      && !document.querySelector(".modal-back")) { setHomeSelectMode(false); return; }
   if (_notifyDrawerOpen) closeNotifyDrawer();
   else closeDetail();
 });
