@@ -39,6 +39,9 @@ _DROP_ITEM_ID_MAP_FILE = "drop_item_id_map.json"
 
 MEGA_DROP_EXCLUSIVE = frozenset({"calice", "chicle", "goma"})
 
+# Buffs de «Chance de Drop Final» (Black Candy: +3%, item 70057).
+FINAL_DROP_BUFFS = ("sorte_heroi", "black_candy")
+
 # Como o servidor aplica a «Chance de Drop Final» ainda não está confirmado.
 # - "separate_multiplier": chance * (1 + bônus comuns) * (1 + drop_final)
 # - "additive": drop_final soma junto com os bônus comuns
@@ -336,10 +339,12 @@ def compute_effective_bonus(
             raw_total += pct
             parts.append({"id": "lata_gatos", "bonus_pct": pct, "kind": "cumulative"})
 
-    if selected.get("sorte_heroi"):
-        fin = _buff_final_drop_bonus("sorte_heroi")
-        final_drop_total += fin
-        parts.append({"id": "sorte_heroi", "bonus_pct": 0, "final_drop_pct": fin, "kind": "final_drop"})
+    # Itens de «Drop Final»: somam entre si e multiplicam à parte dos bônus comuns.
+    for bid in FINAL_DROP_BUFFS:
+        if selected.get(bid):
+            fin = _buff_final_drop_bonus(bid)
+            final_drop_total += fin
+            parts.append({"id": bid, "bonus_pct": 0, "final_drop_pct": fin, "kind": "final_drop"})
 
     if selected.get("pocao_dimensional"):
         if _buff_applies_to_map("pocao_dimensional", map_id):

@@ -81,6 +81,13 @@
           "icon_file": "Sorte do Herói.png"
         },
         {
+          "id": "black_candy",
+          "nome": "Black Candy",
+          "bonus_pct": 0,
+          "final_drop_pct": 3,
+          "icon_file": "Black Candy.png"
+        },
+        {
           "id": "pocao_dimensional",
           "nome": "Poção Dimensional",
           "bonus_pct": 35,

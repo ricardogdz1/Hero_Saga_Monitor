@@ -88,6 +88,22 @@ class TestComputeEffectiveBonus:
         assert r["bonus_raw_pct"] == round(soma, 4)
         assert len(r["parts"]) == 2
 
+    def test_black_candy_da_3_por_cento_de_drop_final(self):
+        r = compute_effective_bonus({"black_candy": True})
+        part = next(p for p in r["parts"] if p["id"] == "black_candy")
+        assert part["kind"] == "final_drop" and part["final_drop_pct"] == 3
+        assert r["bonus_raw_pct"] == 0 and r["final_drop_pct"] == 3
+        # Soma com a Sorte do Herói (+5% final).
+        assert compute_effective_bonus({"black_candy": True, "sorte_heroi": True})["final_drop_pct"] == 8
+
+    def test_black_candy_no_catalogo_com_icone(self):
+        from gdz_monitor.services.drop_calculator import load_buff_catalog_raw
+        from gdz_monitor.core import resources
+        itens = next(g for g in load_buff_catalog_raw()["grupos"] if g["id"] == "itens")
+        buff = next(b for b in itens["buffs"] if b["id"] == "black_candy")
+        assert buff["nome"] == "Black Candy" and buff["final_drop_pct"] == 3
+        assert resources.read_bytes("drop_buff_icons/" + buff["icon_file"])
+
     def test_temporada_soma_70_por_cento(self):
         r = compute_effective_bonus({"temporada": True})
         part = next(p for p in r["parts"] if p["id"] == "temporada")
