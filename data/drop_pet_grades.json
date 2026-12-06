@@ -6,50 +6,50 @@
       {
         "level": 0,
         "grade": "",
-        "multiplier_pct": 0,
+        "bonus_pct": 0,
         "label": "Sem grade"
       },
       {
         "level": 1,
         "grade": "D",
-        "multiplier_pct": 40,
-        "label": "Grade D (+40% sobre o pet)"
+        "bonus_pct": 40,
+        "label": "Grade D (+40% de drop)"
       },
       {
         "level": 2,
         "grade": "C",
-        "multiplier_pct": 80,
-        "label": "Grade C (+80% sobre o pet)"
+        "bonus_pct": 80,
+        "label": "Grade C (+80% de drop)"
       },
       {
         "level": 3,
         "grade": "B",
-        "multiplier_pct": 100,
-        "label": "Grade B (+100% sobre o pet)"
+        "bonus_pct": 100,
+        "label": "Grade B (+100% de drop)"
       },
       {
         "level": 4,
         "grade": "A",
-        "multiplier_pct": 150,
-        "label": "Grade A (+150% sobre o pet)"
+        "bonus_pct": 150,
+        "label": "Grade A (+150% de drop)"
       },
       {
         "level": 5,
         "grade": "R",
-        "multiplier_pct": 200,
-        "label": "Grade R (+200% sobre o pet)"
+        "bonus_pct": 200,
+        "label": "Grade R (+200% de drop)"
       },
       {
         "level": 6,
         "grade": "S",
-        "multiplier_pct": 250,
-        "label": "Grade S (+250% sobre o pet)"
+        "bonus_pct": 250,
+        "label": "Grade S (+250% de drop)"
       },
       {
         "level": 7,
         "grade": "SS",
-        "multiplier_pct": 300,
-        "label": "Grade SS (+300% sobre o pet)"
+        "bonus_pct": 300,
+        "label": "Grade SS (+300% de drop)"
       }
     ]
   }

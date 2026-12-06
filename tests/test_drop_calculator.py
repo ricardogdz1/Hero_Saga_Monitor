@@ -129,14 +129,20 @@ class TestComputeEffectiveBonus:
 
 
 class TestPetGradesNovas:
-    def test_grades_r_s_ss(self):
-        # R/S/SS: +200/+250/+300% sobre o bônus do pet
-        assert compute_pet_effective_bonus(10, 5) == 30.0
-        assert compute_pet_effective_bonus(10, 6) == 35.0
-        assert compute_pet_effective_bonus(10, 7) == 40.0
+    def test_pet_50_grade_a_da_200_como_no_jogo(self):
+        # Valor mostrado no jogo: pet 50% com grade A = 200% de drop.
+        assert compute_pet_effective_bonus(50, 4) == 200.0
 
-    def test_grades_antigas_inalteradas(self):
-        assert compute_pet_effective_bonus(10, 4) == 25.0
+    def test_grade_soma_pontos_ao_pet(self):
+        # D/C/B/A/R/S/SS: +40/+80/+100/+150/+200/+250/+300 pontos de drop
+        esperado = {1: 50, 2: 90, 3: 110, 4: 160, 5: 210, 6: 260, 7: 310}
+        for grade, total in esperado.items():
+            assert compute_pet_effective_bonus(10, grade) == total
+
+    def test_pet_com_grade_entra_no_total(self):
+        r = compute_effective_bonus({"pet_50": True}, pet_grades={"pet_50": 4})
+        sem = compute_effective_bonus({})
+        assert r["bonus_raw_pct"] == sem["bonus_raw_pct"] + 200
 
 
 class TestAscensao:

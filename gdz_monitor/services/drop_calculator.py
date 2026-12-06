@@ -255,21 +255,22 @@ def _tier_final_bonus(track: str, level: int) -> float:
     return 0.0
 
 
-def _pet_grade_multiplier(grade_level: int) -> float:
+def _pet_grade_bonus(grade_level: int) -> float:
     tiers = load_pet_grades().get("pet_grade") or {}
     levels = tiers.get("levels") or []
     lv = max(0, min(int(grade_level or 0), int(tiers.get("max_level") or 0)))
     for row in levels:
         if int(row.get("level") or 0) == lv:
-            return float(row.get("multiplier_pct") or 0)
+            return float(row.get("bonus_pct") or 0)
     return 0.0
 
 
 def compute_pet_effective_bonus(base_pct: float, grade_level: int) -> float:
-    """Bônus efetivo do pet: base * (1 + multiplicador_da_grade / 100)."""
-    base = float(base_pct or 0)
-    mult = _pet_grade_multiplier(grade_level)
-    return round(base * (1.0 + mult / 100.0), 4)
+    """Bônus efetivo do pet: bônus do pet + bônus da grade (pontos de drop somados).
+
+    Conferido no jogo: pet 50% com grade A (+150%) mostra 200% de drop.
+    """
+    return round(float(base_pct or 0) + _pet_grade_bonus(grade_level), 4)
 
 
 def _pet_buff_ids() -> List[str]:

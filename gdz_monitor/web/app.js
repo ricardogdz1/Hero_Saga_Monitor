@@ -3722,8 +3722,8 @@ function dropPetGradeLevel(petId) {
 
 function computePetEffectiveBonus(basePct, gradeLevel, grades) {
   const row = (grades || []).find((t) => Number(t.level) === Number(gradeLevel));
-  const mult = Number(row?.multiplier_pct || 0);
-  const eff = Number(basePct || 0) * (1 + mult / 100);
+  // A grade soma pontos de drop ao pet (pet 50% + grade A 150% = 200%, como no jogo).
+  const eff = Number(basePct || 0) + Number(row?.bonus_pct || 0);
   return eff % 1 === 0 ? eff : Math.round(eff * 10) / 10;
 }
 
