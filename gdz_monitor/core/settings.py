@@ -30,6 +30,8 @@ DEFAULT_SETTINGS = {
     "herosaga_session_saved_at": "",
     # Som ao terminar contagem MVP (tocado pelo frontend; vazio = beep padrão)
     "mvp_alert_sound_path": "",
+    # Consultas simultâneas ao site ao atualizar os itens monitorados (1 = sequencial).
+    "refresh_workers": 4,
 }
 
 

@@ -53,6 +53,7 @@ from gdz_monitor.external.item_icon_cache import (
 from gdz_monitor.services.market.item_search import ItemSearchService
 from gdz_monitor.services.market.listing_history import load_listing_payload
 from gdz_monitor.services.market.monitored import splice_category_block
+from gdz_monitor.services.market.parallel import map_concurrently, refresh_workers
 from gdz_monitor.services.market.search_history import append_search as _append_search
 from gdz_monitor.services.market.vendor_shop import annotate_stores_with_grade
 from gdz_monitor.app.alert_worker import get_alert_worker
@@ -604,36 +605,38 @@ class Api:
     def refresh_prices(self) -> dict:
         """Atualiza os menores preços de todos os itens monitorados e devolve a Home nova."""
         monitored = list(load_data().get("monitored") or [])
-        updates = {}
+        targets = []
         for m in monitored:
-            iid = m.get("id")
-            if iid is None:
-                continue
-            try:
-                iid_int = int(iid)
-            except (TypeError, ValueError):
-                continue
-            try:
-                stores, meta = get_stores_from_item_page(
-                    iid_int, str(m.get("name") or ""), force_refresh=True
-                )
-            except HerosagaAuthRequired:
-                raise
-            except Exception:  # noqa: BLE001 — falha de rede num item não trava o lote
-                continue
+            iid = _as_int(m.get("id"))
+            if iid is not None:
+                targets.append((iid, str(m.get("name") or "")))
+
+        def refresh_one(target):
+            iid_int, name = target
+            # Falha de rede num item vira None e não trava o lote (ver map_concurrently).
+            stores, meta = get_stores_from_item_page(iid_int, name, force_refresh=True)
             upd = {
                 "min_prices": sale_min_prices_from_stores(stores or []),
                 "home_prices_updated_at": datetime.now().isoformat(),
             }
             if (meta or {}).get("item_icon_url"):
                 upd["item_icon_url"] = meta["item_icon_url"]
-            updates[iid_int] = upd
             try:
                 _collect_history_if_monitored(iid_int)
             except HerosagaAuthRequired:
                 raise
             except Exception:  # noqa: BLE001
                 pass
+            return upd
+
+        # Vários itens ao mesmo tempo (configuração refresh_workers; 1 = sequencial).
+        results = map_concurrently(
+            refresh_one,
+            targets,
+            max_workers=refresh_workers(),
+            propagate=(HerosagaAuthRequired,),
+        )
+        updates = {iid: upd for (iid, _), upd in zip(targets, results) if upd}
         # Recarrega antes de gravar: o lote leva minutos e o usuário pode ter
         # editado a Home (itens, categorias, lojas) nesse meio-tempo.
         if updates:

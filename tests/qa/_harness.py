@@ -227,8 +227,18 @@ def scenario_concurrency() -> dict:
     api = api_mod.Api()
     r = Recorder()
 
+    running = {"now": 0, "peak": 0}
+    running_lock = threading.Lock()
+
     def slow_stores(iid, name="", force_refresh=False):
-        time.sleep(0.05)
+        with running_lock:
+            running["now"] += 1
+            running["peak"] = max(running["peak"], running["now"])
+        time.sleep(0.2)
+        with running_lock:
+            running["now"] -= 1
+        if iid == 905:
+            raise OSError("falha de rede só neste item")
         return [{"price": 100, "sale_type": "zeny"}], {}
 
     api_mod.get_stores_from_item_page = slow_stores
@@ -238,16 +248,42 @@ def scenario_concurrency() -> dict:
     data["monitored"] = [{"id": 900 + i, "name": f"Item QA {i}", "category": "Gerais"} for i in range(10)]
     api_mod.save_data(data)
 
+    t0 = time.perf_counter()
     t = threading.Thread(target=api.refresh_prices)
     t.start()
     time.sleep(0.15)
     api.add_category("QA Durante Refresh")
     t.join()
+    elapsed = time.perf_counter() - t0
     after = api_mod.load_data()
     r.check("categoria criada durante refresh_prices sobrevive",
             "QA Durante Refresh" in (after.get("monitor_categories") or []))
-    r.check("refresh_prices gravou os preços",
-            all((m.get("min_prices") or {}) for m in after.get("monitored") or []))
+    r.check("refresh_prices gravou os preços (menos o item que falhou)",
+            all(bool(m.get("min_prices")) == (m["id"] != 905) for m in after.get("monitored") or []))
+    r.check("refresh_prices consulta 4 itens ao mesmo tempo", running["peak"] == 4, running["peak"])
+    r.check("refresh_prices paralelo é mais rápido que o sequencial (2 s)", elapsed < 1.2, round(elapsed, 2))
+
+    # Modo antigo: refresh_workers=1 volta a consultar um item por vez.
+    s = api_mod.load_settings()
+    s["refresh_workers"] = 1
+    api_mod.save_settings(s)
+    running["peak"] = 0
+    res = api.refresh_prices()
+    r.check("refresh_workers=1 consulta um item por vez", running["peak"] == 1, running["peak"])
+    r.check("refresh_workers=1 ainda atualiza os itens", res.get("refreshed") == 9, res.get("refreshed"))
+    s["refresh_workers"] = 4
+    api_mod.save_settings(s)
+
+    from gdz_monitor.adapters.herosaga_session import HerosagaAuthRequired
+
+    def auth_stores(iid, name="", force_refresh=False):
+        raise HerosagaAuthRequired("sessão expirada")
+
+    api_mod.get_stores_from_item_page = auth_stores
+    res = api.refresh_prices()
+    r.check("sessão expirada no refresh paralelo pede login Discord",
+            res.get("discord_auth_required") is True, res)
+    api_mod.get_stores_from_item_page = slow_stores
 
     import gdz_monitor.services.market.vendor_shop as vs
 

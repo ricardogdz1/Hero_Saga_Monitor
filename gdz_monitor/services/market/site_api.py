@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from datetime import datetime
 from typing import Callable, Optional
 from urllib.parse import urljoin
@@ -15,6 +16,9 @@ from gdz_monitor.services.market.domain import (
     merge_sales_history,
     normalize_sale_record,
 )
+from gdz_monitor.services.market.parallel import map_concurrently, refresh_workers
+
+_PRICES_HISTORY_LOCK = threading.Lock()
 
 
 def normalize_media_url(url, *, base_url: str) -> str:
@@ -104,25 +108,34 @@ def _fetch_item_sales_from_api(
     clean_json_response_fn: Callable[[str, bytes], str],
     logger=None,
 ) -> list:
-    all_sales = []
-    for sale_type in ("rops", "zeny", "rmt"):
+    def fetch_one(sale_type: str) -> list:
         try:
             url = f"{base_url}/?module=item&action=saleshistory&item_id={item_id}&sale_type={sale_type}"
             if logger:
                 logger.info(f"Tentando {sale_type}: {url}")
             response = scraper.get(url, timeout=10)
             if response.status_code != 200 or not response.text.strip():
-                continue
+                return []
             clean_text = clean_json_response_fn(response.text, response.content)
             data = json.loads(clean_text)
             if data.get("success") and data.get("sales"):
                 sales = data.get("sales", [])
                 if logger:
                     logger.info(f"✓ {sale_type}: {len(sales)} vendas encontradas")
-                all_sales.extend(sales)
+                return list(sales)
         except Exception as e:
             if logger:
                 logger.debug(f"Erro ao buscar {sale_type}: {str(e)}")
+        return []
+
+    # As 3 moedas ao mesmo tempo (limitado por refresh_workers; 1 = sequencial).
+    sale_types = ("rops", "zeny", "rmt")
+    per_type = map_concurrently(
+        fetch_one, sale_types, max_workers=min(len(sale_types), refresh_workers())
+    )
+    all_sales = []
+    for sales in per_type:
+        all_sales.extend(sales or [])
     if all_sales:
         all_sales.sort(key=lambda x: x.get("sale_date", ""), reverse=True)
     return all_sales
@@ -135,13 +148,16 @@ def _persist_merged_item_sales(
     load_prices_history_fn: Callable[[], dict],
     save_prices_history_fn: Callable[[dict], None],
 ) -> list:
-    history = load_prices_history_fn()
-    item_key = str(item_id)
-    existing = history.get(item_key) or []
     incoming = [normalize_sale_record(s) for s in incoming_sales]
-    merged = merge_sales_history(existing, incoming, retention_days=SALES_RETENTION_DAYS)
-    history[item_key] = merged
-    save_prices_history_fn(history)
+    # Ler-fundir-gravar sob trava: vários itens podem ser atualizados em paralelo
+    # e todos regravam o mesmo documento de histórico.
+    with _PRICES_HISTORY_LOCK:
+        history = load_prices_history_fn()
+        item_key = str(item_id)
+        existing = history.get(item_key) or []
+        merged = merge_sales_history(existing, incoming, retention_days=SALES_RETENTION_DAYS)
+        history[item_key] = merged
+        save_prices_history_fn(history)
     return merged
 
 
