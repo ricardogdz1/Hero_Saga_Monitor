@@ -290,7 +290,33 @@ def _history_payload(item_id) -> dict:
     }
 
 
-def _store_payload(s: dict) -> dict:
+def _slot_icon_pairs(rows) -> list[tuple]:
+    return [(x.get("item_id"), "") for r in rows or [] for x in r.get("slot_items") or []]
+
+
+def _slot_items_payload(slot_items, icons_map: dict | None) -> list[dict]:
+    """Cartas/encantamentos de uma linha com o ícone (nome e descrição: ``get_slot_item_info``)."""
+    return [
+        {
+            "slot": int(x.get("slot") or 0),
+            "item_id": _as_int(x.get("item_id")),
+            "kind": str(x.get("kind") or "enchant"),
+            "icon": (icons_map or {}).get(_as_int(x.get("item_id")), ""),
+        }
+        for x in slot_items or []
+    ]
+
+
+def _stores_payload(stores) -> list[dict]:
+    """Lojas do detalhe, da mais barata para a mais cara, com ícones dos slots."""
+    icons_map = _icon_map_for_pairs(_slot_icon_pairs(stores))
+    return sorted(
+        (_store_payload(s, icons_map) for s in stores or []),
+        key=lambda x: x["price"] or float("inf"),
+    )
+
+
+def _store_payload(s: dict, icons_map: dict | None = None) -> dict:
     try:
         price = float(s.get("price") or 0)
     except (TypeError, ValueError):
@@ -303,6 +329,7 @@ def _store_payload(s: dict) -> dict:
         "cards": int(s.get("cards") or 0),
         "quantity": int(s.get("quantity") or s.get("amount") or 1),
         "grade": str(s.get("grade") or ""),
+        "slot_items": _slot_items_payload(s.get("slot_items"), icons_map),
     }
     try:
         vid = int(s.get("vendor_id") or 0)
@@ -497,9 +524,7 @@ class Api:
             (entry or {}).get("item_icon_url") or meta.get("item_icon_url") or "",
             base_url=BASE_URL,
         )
-        payload_stores = sorted(
-            (_store_payload(s) for s in stores), key=lambda x: x["price"] or float("inf")
-        )
+        payload_stores = _stores_payload(stores)
         return {
             "ok": True,
             "id": iid,
@@ -516,7 +541,7 @@ class Api:
 
     @_catch_herosaga_auth
     def get_item_store_grades(self, item_id) -> dict:
-        """Lojas do último ``get_item_detail`` com a grade (D…SS) conferida no viewshop."""
+        """Lojas do último ``get_item_detail`` com grade (D…SS), cartas e encantamentos do viewshop."""
         try:
             iid = int(item_id)
         except (TypeError, ValueError):
@@ -533,10 +558,17 @@ class Api:
             annotate_stores_with_grade(
                 iid, stores, cancelled=lambda: _DETAIL_STORES["current"] not in (None, iid)
             )
-        payload_stores = sorted(
-            (_store_payload(s) for s in stores), key=lambda x: x["price"] or float("inf")
-        )
-        return {"ok": True, "id": iid, "stores": payload_stores}
+        return {"ok": True, "id": iid, "stores": _stores_payload(stores)}
+
+    @_catch_herosaga_auth
+    def get_slot_item_info(self, item_id) -> dict:
+        """Nome e descrição de uma carta/encantamento (balão ao passar o mouse)."""
+        iid = _as_int(item_id)
+        if iid is None or iid <= 0:
+            return {"ok": False, "error": "ID inválido"}
+        from gdz_monitor.services.market.slot_items import load_slot_item_info
+
+        return load_slot_item_info(iid)
 
     @_catch_herosaga_auth
     def get_vendor_shop(self, vendor_id) -> dict:
@@ -563,7 +595,7 @@ class Api:
             (raw.get("item_id"), raw.get("icon_url") or "")
             for raw in raw_items
             if _as_int(raw.get("item_id")) is not None
-        ]
+        ] + _slot_icon_pairs(raw_items)
         icons_map = _icon_map_for_pairs(icon_pairs)
         items = []
         for raw in raw_items:
@@ -579,6 +611,7 @@ class Api:
                 "slot2": str(raw.get("slot2") or ""),
                 "slot3": str(raw.get("slot3") or ""),
                 "slot4": str(raw.get("slot4") or ""),
+                "slot_items": _slot_items_payload(raw.get("slot_items"), icons_map),
                 "random_options": str(raw.get("random_options") or ""),
                 "price_text": str(raw.get("price_text") or ""),
                 "quantity": int(raw.get("quantity") or 1),
@@ -2018,10 +2051,11 @@ class Api:
         rows = diff["rows"]
         icons_map = _icon_map_for_pairs([
             (r.get("item_id"), r.get("icon_url") or "") for r in rows
-        ])
+        ] + _slot_icon_pairs(rows))
         for r in rows:
             iid = _as_int(r.get("item_id"))
             r["icon"] = _icon_from_map(iid, r.get("icon_url") or "", icons_map) if iid else ""
+            r["slot_items"] = _slot_items_payload(r.get("slot_items"), icons_map)
         return {"ok": True, "shop": shop_summary(entry), "rows": rows, "totals": diff["totals"]}
 
     @_catch_herosaga_auth

@@ -88,6 +88,7 @@ def snapshot_from_shop(shop: dict, *, taken_at: str = "") -> dict:
             "slot3": _clean_slot(raw.get("slot3")),
             "slot4": _clean_slot(raw.get("slot4")),
             "random_options": _clean_slot(raw.get("random_options")),
+            "slot_items": list(raw.get("slot_items") or []),
             "price_text": str(raw.get("price_text") or ""),
             "unit_price": unit_price,
             "quantity": max(0, int(raw.get("quantity") or 0)),
@@ -95,6 +96,10 @@ def snapshot_from_shop(shop: dict, *, taken_at: str = "") -> dict:
         key = item_key(entry)
         if key in items:
             items[key]["quantity"] += entry["quantity"]
+            # ``slot_items`` fica fora da chave (bases já gravadas não o têm). Linhas somadas
+            # com encantamentos diferentes não mostram nenhum, para não atribuir o errado.
+            if items[key]["slot_items"] != entry["slot_items"]:
+                items[key]["slot_items"] = []
         else:
             items[key] = entry
     return {"taken_at": str(taken_at or ""), "items": items}
@@ -149,6 +154,7 @@ def diff_shop(baseline: dict, current: dict, *, costs: dict | None = None) -> di
             "slot3": str(ref.get("slot3") or ""),
             "slot4": str(ref.get("slot4") or ""),
             "random_options": str(ref.get("random_options") or ""),
+            "slot_items": list((c or b or {}).get("slot_items") or []),
             "price_text": str(ref.get("price_text") or ""),
             "unit_price": unit_price,
             "initial_qty": initial_qty,

@@ -87,6 +87,33 @@ def parse_grade_cell(td) -> str:
     return normalize_grade(img.get("alt") if img else "")
 
 
+def parse_slot_item_id(td) -> Optional[int]:
+    """ID da carta/encantamento na célula «Slot N» (o site mostra só o ícone, sem texto)."""
+    if td is None:
+        return None
+    box = td.find(attrs={"data-item-id": True})
+    raw = str(box.get("data-item-id") or "").strip() if box else ""
+    if raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    a = td.find("a", href=re.compile(r"module=item", re.I))
+    return extract_vendor_id(a["href"]) if a else None
+
+
+def build_slot_items(slot_ids: List[Optional[int]], slots_text: str) -> List[dict]:
+    """
+    Slots ocupados: ``[{"slot": 1..4, "item_id": int, "kind": "card"|"enchant"}]``.
+
+    O item tem ``[N]`` aberturas para carta; o que ocupa slot além delas é encantamento.
+    """
+    m = re.search(r"\d+", str(slots_text or ""))
+    card_slots = int(m.group(0)) if m else 0
+    return [
+        {"slot": n, "item_id": iid, "kind": "card" if n <= card_slots else "enchant"}
+        for n, iid in enumerate(slot_ids, start=1)
+        if iid
+    ]
+
+
 def _col_index(headers: List[str], *needles: str) -> Optional[int]:
     for i, raw in enumerate(headers):
         h = (raw or "").lower()
@@ -236,6 +263,10 @@ def parse_viewshop_html(html: str, *, base_url: str = BASE_URL) -> dict:
                 "slot2": col(cols, "slot2", 5),
                 "slot3": col(cols, "slot3", 6),
                 "slot4": col(cols, "slot4", 7),
+                "slot_items": build_slot_items(
+                    [parse_slot_item_id(col_el(cols, f"slot{n}", 3 + n)) for n in range(1, 5)],
+                    col(cols, "slots", 3),
+                ),
                 "random_options": col(cols, "random", 8),
                 "price_text": price_raw,
                 "quantity": max(1, int(re.sub(r"\D", "", qty_raw) or "1") or 1),
@@ -300,10 +331,10 @@ def annotate_stores_with_grade(
     cancelled: Optional[Callable[[], bool]] = None,
 ) -> List[dict]:
     """
-    Preenche ``store["grade"]`` nas lojas da página do item.
+    Preenche ``store["grade"]`` e ``store["slot_items"]`` nas lojas da página do item.
 
-    A tabela «Lojas Abertas» do site não mostra a grade; ela só aparece no
-    viewshop. Cada loja (``vendor_id``) é aberta uma vez e a linha é casada
+    A tabela «Lojas Abertas» do site não mostra a grade nem as cartas e
+    encantamentos; eles só aparecem no viewshop. Cada loja (``vendor_id``) é aberta uma vez e a linha é casada
     por item, refino e preço unitário. Sem grade (ou sem casamento) = "".
     ``cancelled()`` verdadeiro faz as lojas ainda não abertas serem puladas.
     Uma loja por vez: o site atende a sessão em fila, então paralelo não acelera
@@ -367,11 +398,13 @@ def annotate_stores_with_grade(
                 "refinement": int(it.get("refinement") or 0),
                 "price": float(parse_price_cell(str(it.get("price_text") or "")) or 0),
                 "grade": normalize_grade(it.get("grade")),
+                "slot_items": list(it.get("slot_items") or []),
             })
         pools[vid] = rows
 
     for st in stores or []:
         st.setdefault("grade", "")
+        st.setdefault("slot_items", [])
         try:
             vid = int(st.get("vendor_id") or 0)
         except (TypeError, ValueError):
@@ -389,6 +422,7 @@ def annotate_stores_with_grade(
         if hit is not None:
             rows.remove(hit)
             st["grade"] = hit["grade"]
+            st["slot_items"] = hit["slot_items"]
     return stores
 
 

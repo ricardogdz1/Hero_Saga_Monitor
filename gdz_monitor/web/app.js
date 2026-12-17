@@ -205,6 +205,96 @@ function gradeBadge(grade) {
   if (!ITEM_GRADES.includes(g)) return "";
   return `<span class="grade-badge grade-${g.toLowerCase()}" title="Grade ${g}">${g}</span>`;
 }
+// Cartas/encantamentos nos slots do item: ícone + nº do slot; a descrição abre no balão.
+const SLOT_KIND_LABEL = { card: "Carta", enchant: "Encantamento" };
+function slotItemIcon(x) {
+  const label = `Slot ${x.slot} · ${SLOT_KIND_LABEL[x.kind] || SLOT_KIND_LABEL.enchant}`;
+  // title="" impede o balão nativo da linha de aparecer junto com o nosso.
+  return `<span class="slot-item ${x.kind === "card" ? "card-slot" : "enchant-slot"}" tabindex="0" title=""
+    data-slot-item="${Number(x.item_id) || 0}" data-slot-label="${label}" aria-label="${label}">
+    ${x.icon ? `<img src="${x.icon}" alt="">` : `<span class="slot-item-noicon">◆</span>`}<b>${Number(x.slot) || ""}</b></span>`;
+}
+function slotItemsHtml(items) {
+  if (!items?.length) return "";
+  return `<span class="slot-items">${items.map(slotItemIcon).join("")}</span>`;
+}
+
+const SLOT_INFO = new Map(); // id → {name, description}
+let _slotTip = null;
+let _slotTipAnchor = null;
+
+function placeSlotTip() {
+  if (!_slotTip || !_slotTipAnchor) return;
+  const a = _slotTipAnchor.getBoundingClientRect();
+  const t = _slotTip.getBoundingClientRect();
+  const left = Math.min(Math.max(8, a.left + a.width / 2 - t.width / 2), window.innerWidth - t.width - 8);
+  let top = a.bottom + 8;
+  if (top + t.height > window.innerHeight - 8) top = Math.max(8, a.top - t.height - 8);
+  _slotTip.style.left = `${left}px`;
+  _slotTip.style.top = `${top}px`;
+}
+
+function fillSlotTip(label, info) {
+  const body = info.loading
+    ? `<div class="slot-tip-muted">Carregando descrição…</div>`
+    : info.error
+      ? `<div class="slot-tip-muted">${escapeHtml(info.error)}</div>`
+      : descriptionBlock(info.description, "");
+  _slotTip.innerHTML = `<div class="slot-tip-label">${escapeHtml(label)}</div>
+    ${info.name ? `<div class="slot-tip-name">${escapeHtml(info.name)}</div>` : ""}${body}`;
+  placeSlotTip();
+}
+
+function hideSlotTip() {
+  _slotTip?.remove();
+  _slotTip = null;
+  _slotTipAnchor = null;
+}
+
+async function showSlotTip(anchor) {
+  if (_slotTipAnchor === anchor) return;
+  hideSlotTip();
+  const id = Number(anchor.dataset.slotItem);
+  if (!id) return;
+  const label = anchor.dataset.slotLabel || "";
+  _slotTipAnchor = anchor;
+  _slotTip = el("div", "slot-tip");
+  _slotTip.setAttribute("role", "tooltip");
+  document.body.appendChild(_slotTip);
+  if (SLOT_INFO.has(id)) {
+    fillSlotTip(label, SLOT_INFO.get(id));
+    return;
+  }
+  fillSlotTip(label, { loading: true });
+  let info;
+  try {
+    const res = await window.pywebview.api.get_slot_item_info(id);
+    if (res?.ok) {
+      info = { name: res.name, description: res.description };
+      SLOT_INFO.set(id, info);
+    } else {
+      handleApiAuth(res);
+      info = { error: res?.error || "Não foi possível carregar a descrição." };
+    }
+  } catch (_) {
+    info = { error: "Não foi possível carregar a descrição." };
+  }
+  if (_slotTipAnchor === anchor) fillSlotTip(label, info);
+}
+
+document.addEventListener("mouseover", (e) => {
+  const anchor = e.target.closest?.(".slot-item");
+  if (anchor) showSlotTip(anchor);
+  // A lista pode ter sido redesenhada com o balão aberto: some ao mover o mouse.
+  else if (_slotTip) hideSlotTip();
+});
+document.addEventListener("focusin", (e) => {
+  const anchor = e.target.closest?.(".slot-item");
+  if (anchor) showSlotTip(anchor);
+});
+document.addEventListener("focusout", hideSlotTip);
+document.addEventListener("scroll", hideSlotTip, true);
+
 function priceChips(prices) {
   const keys = ORDER.filter((k) => prices && prices[k] != null);
   if (keys.length === 0) return '<span class="chip empty">sem preço</span>';
@@ -2721,6 +2811,12 @@ function vshopCell(val) {
   return escapeHtml(s);
 }
 
+// Coluna S1..S4: ícone da carta/encantamento; sem ícone, o texto do site.
+function vshopSlotCell(it, n) {
+  const hit = (it.slot_items || []).find((x) => Number(x.slot) === n);
+  return hit ? slotItemIcon(hit) : vshopCell(it[`slot${n}`]);
+}
+
 function renderVendorShopModal(modalEl, data) {
   const badges = [
     data.currency ? `<span class="chip">${escapeHtml(data.currency)}</span>` : "",
@@ -2758,10 +2854,10 @@ function renderVendorShopModal(modalEl, data) {
       <td>${ref}</td>
       <td>${gradeBadge(it.grade)}</td>
       <td>${vshopCell(it.slots)}</td>
-      <td>${vshopCell(it.slot1)}</td>
-      <td>${vshopCell(it.slot2)}</td>
-      <td>${vshopCell(it.slot3)}</td>
-      <td>${vshopCell(it.slot4)}</td>
+      <td>${vshopSlotCell(it, 1)}</td>
+      <td>${vshopSlotCell(it, 2)}</td>
+      <td>${vshopSlotCell(it, 3)}</td>
+      <td>${vshopSlotCell(it, 4)}</td>
       <td>${vshopCell(it.random_options)}</td>
       <td class="vshop-price">${escapeHtml(it.price_text || "—")}</td>
       <td>${escapeHtml(String(it.quantity ?? 1))}</td>
@@ -3250,7 +3346,7 @@ function myShopDetailRowHtml(r, currency, market) {
     ? `<span style="color:var(--${currency})">${cur.fmt(r.profit)}</span>`
     : `<span class="vshop-muted" title="Informe o custo unitário para calcular o lucro">—</span>`;
   return `<tr class="${r.sold_qty > 0 ? "ms-row-sold" : ""}" data-key="${escapeHtml(r.key)}">
-    <td><div class="vshop-item-name">${r.icon ? `<img src="${r.icon}" alt="">` : ""}<span>${ref}${r.grade ? `${gradeBadge(r.grade)} ` : ""}${escapeHtml(r.item_name)}</span>${flag}</div>${extras ? `<div class="ms-row-extra">${escapeHtml(extras)}</div>` : ""}</td>
+    <td><div class="vshop-item-name">${r.icon ? `<img src="${r.icon}" alt="">` : ""}<span>${ref}${r.grade ? `${gradeBadge(r.grade)} ` : ""}${escapeHtml(r.item_name)}</span>${flag}</div>${slotItemsHtml(r.slot_items)}${extras ? `<div class="ms-row-extra">${escapeHtml(extras)}</div>` : ""}</td>
     <td class="vshop-price">${cur.fmt(r.unit_price)}</td>
     <td class="vshop-price ms-mkt">${myShopMarketCellHtml(r, currency, market)}</td>
     <td>${r.initial_qty}</td>
@@ -3524,7 +3620,7 @@ async function myShopsLocateStores(modal, itemId, itemName, backQuery) {
       return `
         <div class="msl-item msl-store" data-vendor-id="${s.vendor_id}">
           <div class="msl-item-info">
-            <div class="nm">${ref}${s.grade ? `${gradeBadge(s.grade)} ` : ""}${escapeHtml(s.shop)}</div>
+            <div class="nm">${ref}${s.grade ? `${gradeBadge(s.grade)} ` : ""}${escapeHtml(s.shop)}${slotItemsHtml(s.slot_items)}</div>
             <div class="meta">${s.quantity > 1 ? `${s.quantity}x · ` : ""}<span style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</span></div>
           </div>
           <button type="button" class="lbtn ghost msl-view" title="Abrir a loja completa para conferir">Ver loja</button>
@@ -4417,7 +4513,7 @@ function renderDetailStores(storesEl, stores) {
   storesEl.innerHTML = stores.map((s, i) => {
     const cur = CURRENCY[s.currency] || CURRENCY.zeny;
     const ref = s.refinement > 0 ? `<span class="refine-badge">+${s.refinement}</span>` : "";
-    const extra = [s.quantity > 1 ? `${s.quantity}x` : "", s.cards > 0 ? "com carta" : ""].filter(Boolean).join(" · ");
+    const extra = [s.quantity > 1 ? `${s.quantity}x` : "", s.cards > 0 && !s.slot_items?.length ? "com carta" : ""].filter(Boolean).join(" · ");
     const clickable = s.vendor_id ? " store-row-clickable" : "";
     const vendorAttr = s.vendor_id
       ? ` data-vendor-id="${s.vendor_id}" data-shop="${String(s.shop || "").replace(/"/g, "&quot;")}" title="Ver loja completa"`
@@ -4425,18 +4521,19 @@ function renderDetailStores(storesEl, stores) {
     return `<div class="store-row${clickable}"${vendorAttr} style="animation-delay:${i * 30}ms">
       ${ref}${gradeBadge(s.grade)}
       <div class="shop"><div class="nm">${escapeHtml(s.shop)}</div><div class="meta">${escapeHtml(extra || "unidade")}${s.vendor_id ? " · clique para abrir loja" : ""}</div></div>
+      ${slotItemsHtml(s.slot_items)}
       <div class="pr" style="color:var(--${s.currency})">${cur.fmt(s.price)} ${cur.label}</div>
     </div>`;
   }).join("");
   bindVendorStoreRows(storesEl);
 }
 
-// A grade (D…SS) exige abrir cada loja no site: chega depois, sem segurar os preços.
+// A grade (D…SS), as cartas e os encantamentos exigem abrir cada loja no site: chega depois, sem segurar os preços.
 async function loadDetailStoreGrades(itemId, reqId) {
   try {
     const g = await window.pywebview.api.get_item_store_grades(itemId);
     if (reqId !== currentDrawerId() || !g?.ok) return;
-    if (!(g.stores || []).some((s) => s.grade)) return;
+    if (!(g.stores || []).some((s) => s.grade || s.slot_items?.length)) return;
     const storesEl = document.getElementById("d-stores");
     if (storesEl) renderDetailStores(storesEl, g.stores);
   } catch (_) { /* sem grade não impede o detalhe */ }

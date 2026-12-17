@@ -384,7 +384,10 @@ def scenario_item_grade() -> dict:
                 "price_text": preco, "quantity": qtd, "grade": grade}
 
     vitrines = {
-        11: {"ok": True, "vendor_name": "Loja A", "items": [item(470176, 11, "100,000 c", "B")]},
+        11: {"ok": True, "vendor_name": "Loja A", "items": [
+            {**item(470176, 11, "100,000 c", "B"),
+             "slot_items": [{"slot": 1, "item_id": 300470, "kind": "card"},
+                            {"slot": 4, "item_id": 312305, "kind": "enchant"}]}]},
         12: {"ok": True, "vendor_name": "Loja B", "items": [item(470176, 9, "80,000 c", "")]},
     }
     vs.fetch_vendor_shop = lambda vid, force_refresh=False: vitrines.get(int(vid), {"ok": False})
@@ -424,6 +427,10 @@ def scenario_item_grade() -> dict:
     by_shop = {s.get("shop"): s for s in g.get("stores") or []}
     r.check("grade chega depois", (by_shop.get("Loja A") or {}).get("grade") == "B"
             and (by_shop.get("Loja B") or {}).get("grade") == "", json.dumps(g.get("stores"), ensure_ascii=False))
+    slots = lambda row: [(x.get("slot"), x.get("item_id"), x.get("kind")) for x in (row or {}).get("slot_items") or []]
+    esperado = [(1, 300470, "card"), (4, 312305, "enchant")]
+    r.check("carta e encantamento chegam às lojas do item", slots(by_shop.get("Loja A")) == esperado
+            and slots(by_shop.get("Loja B")) == [], json.dumps(g.get("stores"), ensure_ascii=False))
     r.check("grade não refaz a página do item", paginas == [470176], str(paginas))
 
     # Abrir um item monitorado atualiza o preço do card na Home (antes ficava o antigo).
@@ -451,8 +458,18 @@ def scenario_item_grade() -> dict:
     shop = r.call("get_vendor_shop com grade", lambda: api.get_vendor_shop(11)) or {}
     r.check("vitrine traz a grade", [i.get("grade") for i in shop.get("items") or []] == ["B"])
 
+    r.check("vitrine traz carta e encantamento com slot", [slots(i) for i in shop.get("items") or []] == [esperado])
+
+    import gdz_monitor.services.market.slot_items as si
+    si._fetch_details = lambda iid: {"item_card_title": "Eternal Celestial", "item_description": "ATQ +30%"}
+    info = r.call("get_slot_item_info", lambda: api.get_slot_item_info(312305)) or {}
+    r.check("balão traz nome e descrição",
+            (info.get("name"), info.get("description")) == ("Eternal Celestial", "ATQ +30%"))
+    r.call("get_slot_item_info inválido", lambda: api.get_slot_item_info("x"), expect_ok=False)
+
     r.call("my_shops_add", lambda: api.my_shops_add("11"))
     det = r.call("my_shops_detail", lambda: api.my_shops_detail(11)) or {}
+    r.check("Minhas Lojas mostra carta e encantamento", [slots(x) for x in det.get("rows") or []] == [esperado])
     r.check("Minhas Lojas mostra a grade", [x.get("grade") for x in det.get("rows") or []] == ["B"])
     # Menor preço no jogo: ignora a própria loja (Loja A, +11) e a Loja B (+9, refino menor).
     mk = r.call("my_shops_market_prices", lambda: api.my_shops_market_prices(11)) or {}

@@ -40,6 +40,82 @@ def test_viewshop_le_grade_e_vazio_sem_grade():
     assert boots["random_options"] == "Lapine X" and boots["price_text"] == "100,000 c"
 
 
+def _slot_td(iid):
+    return (f'<td><div class="slot-item-container" data-item-id="{iid}">'
+            f'<a href="/?module=item&action=view&id={iid}" class="slot-item-link">'
+            f'<img src="/data/processed_icons/{iid}_v3.png" alt="Item Icon" class="slot-item-icon" /></a></div></td>')
+
+
+def _amuleto_html():
+    """Linha real (Amuleto Mitológico): o site mostra carta e encantamento só como ícone."""
+    nenhum = '<td><span class="not-applicable">Nenhum</span></td>'
+    head = VIEWSHOP_HTML[:VIEWSHOP_HTML.index("<tbody>") + len("<tbody>")]
+    return (head + '<tr><td class="item-id"><a href="/?module=item&action=view&id=490337">490337</a></td>'
+            '<td><div class="item-name-cell"><a href="/?module=item&action=view&id=490337">Amuleto Mitológico</a></div></td>'
+            + nenhum * 2 + '<td><span>[1]</span></td>' + _slot_td(300470) + nenhum + _slot_td(312305) + nenhum * 2
+            + '<td>500 rmt</td><td class="item-amount">1</td></tr></tbody></table>')
+
+
+def test_viewshop_le_cartas_e_encantamentos_que_so_tem_icone():
+    item = parse_viewshop_html(_amuleto_html())["items"][0]
+    assert item["slot_items"] == [
+        {"slot": 1, "item_id": 300470, "kind": "card"},
+        {"slot": 3, "item_id": 312305, "kind": "enchant"},
+    ]
+    assert item["price_text"] == "500 rmt"
+    assert all(i["slot_items"] == [] for i in parse_viewshop_html(VIEWSHOP_HTML)["items"])
+
+
+def test_encantamentos_chegam_as_lojas_do_item():
+    stores = [{"vendor_id": 1, "refinement": 0, "price": 500.0}, {"vendor_id": 2, "refinement": 0, "price": 400.0}]
+    annotate_stores_with_grade(
+        490337, stores, fetch_shop_fn=lambda vid: parse_viewshop_html(_amuleto_html()) if vid == 1 else {"ok": False})
+    assert [[x["slot"] for x in s["slot_items"]] for s in stores] == [[1, 3], []]
+
+
+def test_minhas_lojas_mantem_chave_e_nao_mistura_encantamentos():
+    shop = parse_viewshop_html(_amuleto_html())
+    snap = snapshot_from_shop(shop)
+    # Base gravada antes desta versão não tem slot_items: a linha continua a mesma.
+    antigo = snapshot_from_shop({"items": [{**shop["items"][0], "slot_items": None}]})
+    for it in antigo["items"].values():
+        del it["slot_items"]
+    rows = diff_shop(antigo, snap)["rows"]
+    assert len(rows) == 1 and rows[0]["sold_qty"] == 0 and not rows[0]["new_item"]
+    assert [x["item_id"] for x in rows[0]["slot_items"]] == [300470, 312305]
+    somado = snapshot_from_shop({"items": [shop["items"][0], {**shop["items"][0], "slot_items": []}]})
+    (linha,) = somado["items"].values()
+    assert linha["quantity"] == 2 and linha["slot_items"] == []
+
+
+def test_descricao_do_encantamento_guarda_sucesso_e_repete_falha():
+    from gdz_monitor.services.market import slot_items
+
+    slot_items._info_cache.clear()
+    pedidos, respostas = [], [{"error": "x"}, {"item_card_title": "Eternal Celestial", "item_description": "ATQ +30%"}]
+
+    def fetch(iid):
+        pedidos.append(iid)
+        return respostas[len(pedidos) - 1]
+
+    assert slot_items.load_slot_item_info(312305, fetch_details_fn=fetch)["ok"] is False
+    for _ in range(2):
+        d = slot_items.load_slot_item_info(312305, fetch_details_fn=fetch)
+        assert (d["name"], d["description"]) == ("Eternal Celestial", "ATQ +30%")
+    assert pedidos == [312305, 312305]
+
+
+def test_descricao_nao_gruda_palavras_coloridas():
+    from bs4 import BeautifulSoup
+
+    from gdz_monitor.services.market.stores_scraper import parse_item_card_from_soup
+
+    html = ('<div class="item-description-text"><div>Quando equipado com <span>Amuleto Mitológico</span>:</div>'
+            '<div><span>ATQ +30%</span></div></div>')
+    card = parse_item_card_from_soup(BeautifulSoup(html, "html.parser"), item_id="312305")
+    assert card["item_description"] == "Quando equipado com Amuleto Mitológico:\nATQ +30%"
+
+
 def test_normalize_grade_aceita_so_grades_validas():
     assert [normalize_grade(g) for g in ("ss", "Grade A", " r ", "Nenhum", "", None, "E")] == [
         "SS", "A", "R", "", "", "", ""]

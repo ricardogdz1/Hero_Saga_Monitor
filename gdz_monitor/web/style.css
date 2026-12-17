@@ -839,6 +839,19 @@ html, body {
 .grade-badge.grade-r { --grade-c: #ff5e7e; }
 .grade-badge.grade-s { --grade-c: #ffcc33; }
 .grade-badge.grade-ss { --grade-c: #ffe680; background: linear-gradient(135deg, color-mix(in srgb, #ffcc33 28%, transparent), color-mix(in srgb, #ff5e7e 22%, transparent)); }
+.slot-items { display: inline-flex; gap: 5px; flex: none; vertical-align: middle; }
+td > .slot-items { margin-top: 5px; }
+.slot-item { position: relative; display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; cursor: help; --slot-c: var(--purple2); background: color-mix(in srgb, var(--slot-c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--slot-c) 40%, transparent); }
+.slot-item.card-slot { --slot-c: var(--zeny); }
+.slot-item:hover, .slot-item:focus-visible { border-color: var(--slot-c); outline: none; }
+.slot-item img { width: 24px; height: 24px; object-fit: contain; }
+.slot-item-noicon { font-size: 12px; color: var(--slot-c); }
+.slot-item b { position: absolute; right: -4px; bottom: -4px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 5px; font-size: 9px; line-height: 13px; text-align: center; color: #fff; background: var(--slot-c); }
+.slot-tip { position: fixed; z-index: 120; width: max-content; max-width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 10px 12px; border-radius: 10px; pointer-events: none; font-size: 12px; line-height: 1.45; color: var(--text2); background: var(--modal-bg); border: 1px solid var(--panel-brd); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.slot-tip-label { font-size: 10.5px; color: var(--text3); }
+.slot-tip-name { margin: 1px 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+.slot-tip .desc { margin: 0; padding: 0; border: 0; background: none; max-height: none; box-shadow: none; }
+.slot-tip-muted { color: var(--text3); }
 .ms-item-name .grade-badge { font-size: 10px; padding: 1px 5px; }
 .drawer-state { color: var(--text3); font-size: 13px; text-align: center; padding: 40px 16px; }
 .drawer-state.err { color: #f87171; }

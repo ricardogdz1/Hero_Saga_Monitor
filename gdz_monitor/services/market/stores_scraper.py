@@ -247,7 +247,9 @@ class HerosagaScraper(StoreScraper):
                         if elem.name == "br":
                             desc_lines.append("\n")
                         elif elem.name in ("p", "div"):
-                            text = elem.get_text(strip=True)
+                            # Espaço normalizado (não strip=True): trechos coloridos em <span>
+                            # não podem grudar na palavra vizinha.
+                            text = " ".join(elem.get_text().split())
                             if text:
                                 desc_lines.append(text)
                                 # Adiciona quebra apenas se não for o último elemento
